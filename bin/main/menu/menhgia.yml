@@ -1,0 +1,108 @@
+# menu/menhgia.yml — GUI chọn mệnh giá (dùng khi server không hỗ trợ Dialog API)
+# action: 'select_price <giá>' | 'back' | 'close'
+# Placeholder trong name/lore: %price%, %point%, %unit%, %khuyenmai%
+
+title: '&8• &6ᴄʜọɴ ᴍệɴʜ ɢɪá &8•'
+rows: 5
+
+filler:
+  material: BLACK_STAINED_GLASS_PANE
+  name: ' '
+
+items:
+  p10k:
+    slot: 10
+    material: WRITABLE_BOOK
+    name: '&f&l10.000đ'
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - '&8▪ &7Khuyến mãi: &e+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để chọn mệnh giá này'
+    action: 'select_price 10000'
+  p20k:
+    slot: 11
+    material: WRITABLE_BOOK
+    name: '&f&l20.000đ'
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - '&8▪ &7Khuyến mãi: &e+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để chọn mệnh giá này'
+    action: 'select_price 20000'
+  p50k:
+    slot: 12
+    material: WRITABLE_BOOK
+    name: '&e&l50.000đ'
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - '&8▪ &7Khuyến mãi: &e+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để chọn mệnh giá này'
+    action: 'select_price 50000'
+  p100k:
+    slot: 13
+    material: ENCHANTED_BOOK
+    name: '&e&l100.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - '&8▪ &7Khuyến mãi: &e+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để chọn mệnh giá này'
+    action: 'select_price 100000'
+  p200k:
+    slot: 14
+    material: ENCHANTED_BOOK
+    name: '&b&l200.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - '&8▪ &7Khuyến mãi: &e+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để chọn mệnh giá này'
+    action: 'select_price 200000'
+  p500k:
+    slot: 15
+    material: ENCHANTED_BOOK
+    name: '&a&l500.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - '&8▪ &7Khuyến mãi: &e+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để chọn mệnh giá này'
+    action: 'select_price 500000'
+  p1m:
+    slot: 16
+    material: KNOWLEDGE_BOOK
+    name: '&6&l1.000.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - '&8▪ &7Khuyến mãi: &e+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để chọn mệnh giá này'
+    action: 'select_price 1000000'
+  info:
+    slot: 4
+    material: KNOWLEDGE_BOOK
+    name: '&6&lʜướɴɢ ᴅẫɴ'
+    lore:
+      - '&7Chọn mệnh giá đúng bằng thẻ bạn có.'
+      - '&7Khai sai mệnh giá có thể bị trừ điểm.'
+    action: ''
+  back:
+    slot: 38
+    material: ARROW
+    name: '&7&lǫᴜᴀʏ ʟạɪ'
+    lore:
+      - '&7Về menu chọn loại thẻ'
+    action: 'back'
+  close:
+    slot: 42
+    material: BARRIER
+    name: '&c&lđóɴɢ'
+    lore:
+      - '&7Bấm để đóng menu'
+    action: 'close'

@@ -1,0 +1,9 @@
+# SePay — dang ky tai https://sepay.vn, lien ket tai khoan ngan hang
+# API token: my.sepay.vn -> API Access -> Tao token
+
+api-url: 'https://my.sepay.vn/userapi/transactions/list'
+api-token: 'YOUR_SEPAY_API_TOKEN'
+# So tai khoan da lien ket voi SePay (de trong = lay tat ca)
+account-number: ''
+# Chi dung khi bank.mode=webhook: key trong header Authorization SePay gui kem
+webhook-api-key: ''

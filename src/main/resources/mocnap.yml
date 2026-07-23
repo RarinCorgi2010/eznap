@@ -1,0 +1,18 @@
+# mocnap.yml — moc nap DOT (su kien), admin reset duoc bang /ezpay milestone reset <player>
+# Tinh tong ca the + bank. Vuot nhieu moc cung luc -> trao tat ca.
+
+enabled: true
+name: 'Su kien thang'
+milestones:
+  50000:
+    commands:
+      - 'give %PLAYER% golden_apple 8'
+    message: '&aBan dat moc nap 50k su kien!'
+  200000:
+    commands:
+      - 'crate give %PLAYER% event 3'
+    message: '&aBan dat moc nap 200k su kien!'
+  500000:
+    commands:
+      - 'crate give %PLAYER% event 10'
+    message: '&aBan dat moc nap 500k su kien!'

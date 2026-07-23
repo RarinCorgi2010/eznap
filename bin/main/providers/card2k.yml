@@ -1,0 +1,5 @@
+# Card2K — dang ky tai https://card2k.com (cung chuan API voi TheSieuRe)
+
+api-url: 'https://card2k.com/chargingws/v2'
+partner-id: 'YOUR_PARTNER_ID'
+partner-key: 'YOUR_PARTNER_KEY'

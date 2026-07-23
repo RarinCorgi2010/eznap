@@ -1,0 +1,6 @@
+# TheSieuRe — dang ky tai https://thesieure.com
+# Vao "Ket noi API" de lay partner_id va partner_key
+
+api-url: 'https://thesieure.com/chargingws/v2'
+partner-id: 'YOUR_PARTNER_ID'
+partner-key: 'YOUR_PARTNER_KEY'

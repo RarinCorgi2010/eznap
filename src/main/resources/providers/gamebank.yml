@@ -1,0 +1,5 @@
+# GameBank — dang ky tai https://gamebank.vn
+
+api-url: 'https://api.gamebank.vn/card'
+partner-id: 'YOUR_PARTNER_ID'
+partner-key: 'YOUR_PARTNER_KEY'

@@ -1,0 +1,54 @@
+name: EzPay
+version: '${version}'
+main: net.ezpay.EzPay
+api-version: '1.20'
+folia-supported: true
+author: RarinNE
+description: Plugin nap the cao va chuyen khoan ngan hang (VietQR) cho server Viet Nam.
+
+
+softdepend:
+  - PlaceholderAPI
+  - PlayerPoints
+  - Vault
+  - ViaVersion
+  - floodgate
+
+commands:
+  donate:
+    description: Mo menu nap the hoac chuyen khoan
+    usage: /donate
+    permission: ezpay.use
+  napthe:
+    description: Mo GUI nap the hoac nap nhanh CLI
+    aliases: [nap, card]
+    usage: /napthe [loai] [gia] [seri] [pin]
+    permission: ezpay.use
+  bank:
+    description: Tao giao dich chuyen khoan + QR
+    aliases: [ck, chuyenkhoan]
+    usage: /bank [so tien|check|cancel]
+    permission: ezpay.use
+  napgift:
+    description: Nap tang bang chuyen khoan cho nguoi choi khac
+    aliases: [giftpay, tangnap]
+    usage: /napgift <player> [so tien]
+    permission: ezpay.use
+  topnap:
+    description: Bang xep hang nap tien
+    usage: /topnap [ngay|tuan|thang|tong]
+  lichsunap:
+    description: Xem 10 giao dich gan nhat
+    usage: /lichsunap
+  ezpay:
+    description: Lenh admin EzPay
+    usage: /ezpay <reload|give|adddonate|log|check|nap|milestone|khuyenmai|stats>
+    permission: ezpay.admin
+
+permissions:
+  ezpay.admin:
+    description: Quyen admin EzPay
+    default: op
+  ezpay.use:
+    description: Quyen dung lenh nap the / bank
+    default: true

@@ -1,0 +1,54 @@
+ui-revision: 2
+title: '&8✦ &d&lQUÀ TẶNG &8✦'
+rows: 3
+
+filler:
+  material: BLACK_STAINED_GLASS_PANE
+  name: ' '
+
+items:
+  point:
+    slot: 10
+    material: EXPERIENCE_BOTTLE
+    name: '&e&lCHUYỂN POINT'
+    glow: true
+    lore:
+      - '&7Dùng point đang có để gửi ngay'
+      - '&7cho một người chơi khác.'
+      - ''
+      - '&a➜ Nhanh chóng, không cần thanh toán'
+    action: 'open_point_gift'
+  card:
+    slot: 13
+    material: WRITABLE_BOOK
+    name: '&e&lNẠP THẺ TẶNG'
+    glow: true
+    lore:
+      - '&7Nạp thẻ cào và trao toàn bộ'
+      - '&7point, mốc nạp cho người nhận.'
+      - ''
+      - '&e➜ Chọn người nhận và loại thẻ'
+    action: 'open_card_gift'
+  bank:
+    slot: 16
+    material: FILLED_MAP
+    name: '&e&lCHUYỂN KHOẢN TẶNG'
+    glow: true
+    lore:
+      - '&7Quét mã QR để nạp tặng'
+      - '&7cho một người chơi khác.'
+      - ''
+      - '&b➜ Chọn người nhận và số tiền'
+    action: 'open_bank_gift'
+  back:
+    slot: 18
+    material: ARROW
+    name: '&7← Quay lại'
+    lore:
+      - '&7Trở về menu nạp tiền'
+    action: 'back'
+  close:
+    slot: 26
+    material: BARRIER
+    name: '&cĐóng menu'
+    action: 'close'

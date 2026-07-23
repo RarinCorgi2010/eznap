@@ -1,0 +1,100 @@
+# menu/loaithe.yml — GUI chọn loại thẻ (dùng khi server không hỗ trợ Dialog API)
+# action: 'open_price <loại>' | 'close'
+# Loại thẻ tắt trong config.yml sẽ tự hiện BARRIER "Đang bảo trì"
+# Tùy chọn item: glow (true = phát sáng), model-data (custom model data cho resourcepack)
+
+title: '&8• &6ᴄʜọɴ ʟᴏạɪ ᴛʜẻ &8•'
+rows: 5
+
+# Item lấp ô trống tạo viền cho đẹp (để material: AIR nếu muốn tắt)
+filler:
+  material: BLACK_STAINED_GLASS_PANE
+  name: ' '
+
+items:
+  viettel:
+    slot: 10
+    material: WRITABLE_BOOK
+    name: '&a&lᴠɪᴇᴛᴛᴇʟ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhà mạng &fViettel'
+      - '&eKhuyến mãi hiện tại: &f+%khuyenmai%%'
+      - ''
+      - '&e➤ Bấm để nạp thẻ Viettel'
+    action: 'open_price viettel'
+  mobifone:
+    slot: 11
+    material: WRITABLE_BOOK
+    name: '&9&lᴍᴏʙɪꜰᴏɴᴇ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhà mạng &fMobifone'
+      - ''
+      - '&e➤ Bấm để nạp thẻ Mobifone'
+    action: 'open_price mobifone'
+  vinaphone:
+    slot: 12
+    material: WRITABLE_BOOK
+    name: '&b&lᴠɪɴᴀᴘʜᴏɴᴇ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhà mạng &fVinaphone'
+      - ''
+      - '&e➤ Bấm để nạp thẻ Vinaphone'
+    action: 'open_price vinaphone'
+  vietnamobile:
+    slot: 13
+    material: WRITABLE_BOOK
+    name: '&6&lᴠɪᴇᴛɴᴀᴍᴏʙɪʟᴇ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhà mạng &fVietnamobile'
+      - ''
+      - '&e➤ Bấm để nạp thẻ Vietnamobile'
+    action: 'open_price vietnamobile'
+  zing:
+    slot: 14
+    material: ENCHANTED_BOOK
+    name: '&d&lᴢɪɴɢ'
+    glow: true
+    lore:
+      - '&8▪ &7Thẻ game &fZing'
+      - ''
+      - '&e➤ Bấm để nạp thẻ Zing'
+    action: 'open_price zing'
+  garena:
+    slot: 15
+    material: ENCHANTED_BOOK
+    name: '&c&lɢᴀʀᴇɴᴀ'
+    glow: true
+    lore:
+      - '&8▪ &7Thẻ game &fGarena'
+      - ''
+      - '&e➤ Bấm để nạp thẻ Garena'
+    action: 'open_price garena'
+  vcoin:
+    slot: 16
+    material: ENCHANTED_BOOK
+    name: '&e&lᴠᴄᴏɪɴ'
+    glow: true
+    lore:
+      - '&8▪ &7Thẻ game &fVcoin'
+      - ''
+      - '&e➤ Bấm để nạp thẻ Vcoin'
+    action: 'open_price vcoin'
+  info:
+    slot: 4
+    material: KNOWLEDGE_BOOK
+    name: '&6&lʜướɴɢ ᴅẫɴ'
+    lore:
+      - '&7Chọn nhà mạng của thẻ bạn muốn nạp,'
+      - '&7sau đó chọn mệnh giá rồi nhập seri/pin.'
+    action: ''
+  close:
+    slot: 40
+    material: BARRIER
+    name: '&c&lđóɴɢ'
+    lore:
+      - '&7Bấm để đóng menu'
+    action: 'close'

@@ -1,0 +1,55 @@
+ui-revision: 2
+title: '&8✦ &6&lEZPAY &8• &fNẠP TIỀN'
+rows: 3
+
+filler:
+  material: BLACK_STAINED_GLASS_PANE
+  name: ' '
+
+items:
+  card:
+    slot: 10
+    material: WRITABLE_BOOK
+    name: '&e&lNẠP THẺ CÀO'
+    glow: true
+    lore:
+      - '&7Hỗ trợ thẻ điện thoại và thẻ game.'
+      - '&7Point được cộng sau khi thẻ duyệt.'
+      - ''
+      - '&e➜ Bấm để bắt đầu'
+    action: 'open_card'
+  bank:
+    slot: 13
+    material: FILLED_MAP
+    name: '&e&lCHUYỂN KHOẢN'
+    glow: true
+    lore:
+      - '&7Tạo mã QR với nội dung tự động.'
+      - '&7Nhanh chóng và dễ đối soát.'
+      - ''
+      - '&a➜ Bấm để chọn số tiền'
+    action: 'open_bank'
+  gift:
+    slot: 16
+    material: CHEST
+    name: '&e&lQUÀ TẶNG'
+    glow: true
+    lore:
+      - '&7Chuyển point hoặc nạp tặng'
+      - '&7cho một người chơi khác.'
+      - ''
+      - '&d➜ Bấm để chọn hình thức Gift'
+    action: 'open_gift'
+  help:
+    slot: 18
+    material: BOOK
+    name: '&bHướng dẫn'
+    lore:
+      - '&7Chọn một hình thức phía trên.'
+      - '&7EzPay sẽ hướng dẫn từng bước.'
+    action: ''
+  close:
+    slot: 26
+    material: BARRIER
+    name: '&cĐóng menu'
+    action: 'close'

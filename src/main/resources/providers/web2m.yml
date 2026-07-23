@@ -1,0 +1,9 @@
+# Web2M — dang ky tai https://web2m.com, lien ket internet banking
+
+# Neu de trong api-url, plugin tu ghep: https://api.web2m.com/historyapi<bank>/<password>/<account>/<token>
+api-url: ''
+# Ma ngan hang: mb | vcb | acb | tcb | bidv ...
+bank: 'mb'
+password: 'YOUR_PASSWORD'
+account-number: 'YOUR_ACCOUNT_NUMBER'
+token: 'YOUR_TOKEN'

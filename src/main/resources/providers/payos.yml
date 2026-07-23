@@ -1,0 +1,10 @@
+# PayOS — dang ky tai https://payos.vn, tao kenh thanh toan de lay 3 key duoi
+
+api-url: 'https://api-merchant.payos.vn'
+client-id: 'YOUR_CLIENT_ID'
+api-key: 'YOUR_API_KEY'
+checksum-key: 'YOUR_CHECKSUM_KEY'
+return-url: 'https://example.com/success'
+cancel-url: 'https://example.com/cancel'
+# Chi dung khi bank.mode=webhook
+webhook-api-key: ''

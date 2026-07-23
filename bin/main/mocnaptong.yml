@@ -1,0 +1,17 @@
+# mocnaptong.yml — moc nap TONG vinh vien, KHONG reset.
+
+enabled: true
+name: 'Moc nap tong'
+milestones:
+  100000:
+    commands:
+      - 'lp user %PLAYER% parent addtemp vip 7d'
+    message: '&aBan dat moc nap tong 100k — nhan VIP 7 ngay!'
+  500000:
+    commands:
+      - 'lp user %PLAYER% parent addtemp vip 30d'
+    message: '&aBan dat moc nap tong 500k — nhan VIP 30 ngay!'
+  1000000:
+    commands:
+      - 'lp user %PLAYER% parent add vipplus'
+    message: '&6Ban dat moc nap tong 1 TRIEU — nhan VIP+ vinh vien!'

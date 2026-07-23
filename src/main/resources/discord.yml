@@ -1,0 +1,19 @@
+# EzPay Discord Bot — chỉ dùng bot token, không cần webhook/API/HMAC.
+enabled: false
+
+bot:
+  # Khuyến nghị đặt token trong biến môi trường EZPAY_DISCORD_TOKEN.
+  token: '${EZPAY_DISCORD_TOKEN}'
+  # Có thể để trống nếu bot chỉ tham gia đúng một Discord server.
+  guild-id: ''
+
+notifications:
+  enabled: true
+  channel-id: ''
+
+commands:
+  bank: true
+  card: true
+  gift: true
+
+debug: false

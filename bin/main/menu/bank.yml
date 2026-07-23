@@ -1,0 +1,95 @@
+# menu/bank.yml — GUI chọn số tiền chuyển khoản (dùng khi server không hỗ trợ Dialog API)
+# action: 'select_amount <tiền>' | 'custom_amount' | 'close'
+# Placeholder: %amount%, %point%, %unit%, %khuyenmai%
+
+title: '&8• &6ᴄʜᴜʏểɴ ᴋʜᴏảɴ ɴɢâɴ ʜàɴɢ &8•'
+rows: 5
+
+filler:
+  material: BLACK_STAINED_GLASS_PANE
+  name: ' '
+
+items:
+  a20k:
+    slot: 10
+    material: WRITABLE_BOOK
+    name: '&f&l20.000đ'
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - ''
+      - '&e➤ Bấm để chuyển khoản'
+    action: 'select_amount 20000'
+  a50k:
+    slot: 11
+    material: WRITABLE_BOOK
+    name: '&e&l50.000đ'
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - ''
+      - '&e➤ Bấm để chuyển khoản'
+    action: 'select_amount 50000'
+  a100k:
+    slot: 12
+    material: ENCHANTED_BOOK
+    name: '&e&l100.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - ''
+      - '&e➤ Bấm để chuyển khoản'
+    action: 'select_amount 100000'
+  a200k:
+    slot: 13
+    material: ENCHANTED_BOOK
+    name: '&b&l200.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - ''
+      - '&e➤ Bấm để chuyển khoản'
+    action: 'select_amount 200000'
+  a500k:
+    slot: 14
+    material: ENCHANTED_BOOK
+    name: '&a&l500.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - ''
+      - '&e➤ Bấm để chuyển khoản'
+    action: 'select_amount 500000'
+  a1m:
+    slot: 15
+    material: KNOWLEDGE_BOOK
+    name: '&6&l1.000.000đ'
+    glow: true
+    lore:
+      - '&8▪ &7Nhận: &a%point% %unit%'
+      - ''
+      - '&e➤ Bấm để chuyển khoản'
+    action: 'select_amount 1000000'
+  custom:
+    slot: 16
+    material: NAME_TAG
+    name: '&d&lꜱố ᴛɪềɴ ᴋʜáᴄ'
+    glow: true
+    lore:
+      - '&7Nhập số tiền tùy chọn qua chat'
+      - ''
+      - '&e➤ Bấm để nhập số tiền'
+    action: 'custom_amount'
+  info:
+    slot: 4
+    material: PAPER
+    name: '&6&lʟưᴜ ý'
+    lore:
+      - '&7Chuyển đúng nội dung để được'
+      - '&7cộng điểm tự động.'
+    action: ''
+  close:
+    slot: 40
+    material: BARRIER
+    name: '&c&lđóɴɢ'
+    lore:
+      - '&7Bấm để đóng menu'
+    action: 'close'

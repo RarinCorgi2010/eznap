@@ -1,0 +1,125 @@
+# ============================================================
+#  EzPay — config.yml
+#  Reload bang /ezpay reload (khong can restart)
+# ============================================================
+
+prefix: '&6&lᴇᴢᴘᴀʏ &8» &r'
+server: 'survival'
+point-unit: 'xu'
+
+economy:
+  # PLAYERPOINTS | VAULT
+  type: PLAYERPOINTS
+
+card:
+  enabled: true
+  # thesieure | card2k | gamebank — cau hinh API key trong providers/<ten>.yml
+  provider: thesieure
+  # true: nhap seri/pin qua AnvilGUI; false: nhap qua chat
+  use-anvilgui: true
+  # So the PENDING toi da moi player (chong spam)
+  max-pending-per-player: 3
+  # accept-real: sai menh gia van cong point theo gia tri that (co phat)
+  # reject: sai menh gia -> danh FAILED
+  wrong-price-mode: accept-real
+  # Phat khi sai menh gia (0.5 = mat 50% point)
+  wrong-price-penalty: 0.5
+  types:
+    viettel: true
+    mobifone: true
+    vinaphone: true
+    vietnamobile: true
+    zing: false
+    garena: true
+    vcoin: true
+    gate: false
+  # Menh gia: point nhan duoc
+  donate-amounts:
+    10000: 10
+    20000: 20
+    50000: 50
+    100000: 100
+    200000: 200
+    500000: 500
+    1000000: 1000
+  # Lenh console chay them theo menh gia (%PLAYER% = ten player)
+  donate-commands:
+    10000:
+      - 'give %PLAYER% diamond 1'
+    100000:
+      - 'lp user %PLAYER% parent addtemp vip 30d'
+
+bank:
+  enabled: true
+  # sepay | payos | web2m — cau hinh API key trong providers/<ten>.yml
+  provider: sepay
+  # polling: tu check dinh ky | webhook: nhan callback (can mo port)
+  mode: polling
+  # Giay giua moi lan polling
+  polling-interval: 20
+  webhook-port: 8765
+  webhook-path: '/ezpay/callback/CHANGE_ME_SECRET'
+  account:
+    # Ma ngan hang theo VietQR (MB, VCB, TCB, ACB, BIDV...)
+    bank-code: 'MB'
+    account-number: '0123456789'
+    account-name: 'NGUYEN VAN A'
+  # Tien to noi dung chuyen khoan (content = NAP + 7 ky tu ngau nhien)
+  content-prefix: 'NAP'
+  min-amount: 10000
+  max-amount: 10000000
+  # Giao dich het han sau X phut
+  timeout-minutes: 30
+  # true: tien ve sau khi het han van cong point
+  accept-late: true
+  # 1000 VND = <rate> point (1.0 => 10.000d = 10 point)
+  rate: 1.0
+  # Cach hien thi QR VietQR:
+  #   map      - dua map item vao offhand/tui do
+  #   hologram - QR noi truoc mat player (chi minh player thay, khong chiem o do)
+  #   both     - ca hai
+  #   none     - tat QR (chi hien text + nut copy)
+  qr-mode: both
+  # Cach ve QR tren bang noi:
+  #   text - ve bang pixel ky tu (luon hien thi, khuyen dung)
+  #   map  - dung map display (mot so phien ban server khong render)
+  qr-board-style: text
+  # (cu) chi dung khi thieu qr-mode: true = map, false = none
+  qr-map: true
+  amounts-gui: [20000, 50000, 100000, 200000, 500000, 1000000]
+  # Lenh console chay them theo so tien
+  commands:
+    100000:
+      - 'crate give %PLAYER% vip 1'
+
+# Khuyen mai: extra-rate 0.2 = +20% point, den het extra-until
+extra-rate: 0
+extra-until: '01/01/2027 00:00'
+
+# Dung Dialog (MC 1.21.6+) cho menu chon the/menh gia/so tien va nhap seri/pin.
+# Server cu khong ho tro se tu dong quay ve GUI + anvil/chat.
+use-dialog: true
+
+# Lenh menu tong hop: mo bang chon "nap the" hoac "chuyen khoan"
+donate-menu:
+  enabled: true
+  # Doi/them ten lenh tuy y (chu thuong, khong dau; can RESTART de ap dung)
+  commands: [donate, quyengop, ungho]
+
+# Broadcast khi co nguoi nap thanh cong
+announce-charge: true
+check-update: true
+
+database:
+  # h2 (mac dinh, khong can cai gi) | mysql
+  engine: h2
+  h2:
+    file: ezpay
+  mysql:
+    host: localhost
+    port: 3306
+    # Khuyến nghị dùng EZPAY_DB_USER và EZPAY_DB_PASSWORD thay vì ghi secret tại đây.
+    user: '${EZPAY_DB_USER}'
+    password: '${EZPAY_DB_PASSWORD}'
+    database: ezpay
+    pool-size: 8
