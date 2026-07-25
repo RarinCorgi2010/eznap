@@ -9,6 +9,27 @@ import org.bukkit.inventory.Inventory
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 
+object UiFont {
+    private val smallCaps = mapOf(
+        'a' to 'ᴀ', 'b' to 'ʙ', 'c' to 'ᴄ', 'd' to 'ᴅ', 'e' to 'ᴇ', 'f' to 'ꜰ',
+        'g' to 'ɢ', 'h' to 'ʜ', 'i' to 'ɪ', 'j' to 'ᴊ', 'k' to 'ᴋ', 'l' to 'ʟ',
+        'm' to 'ᴍ', 'n' to 'ɴ', 'o' to 'ᴏ', 'p' to 'ᴘ', 'q' to 'ǫ', 'r' to 'ʀ',
+        's' to 'ꜱ', 't' to 'ᴛ', 'u' to 'ᴜ', 'v' to 'ᴠ', 'w' to 'ᴡ', 'x' to 'x',
+        'y' to 'ʏ', 'z' to 'ᴢ'
+    )
+
+    fun apply(text: String): String = buildString(text.length) {
+        var skip = false
+        text.forEach { c ->
+            when {
+                skip -> { append(c); skip = false }
+                c == '§' || c == '&' -> { append(c); skip = true }
+                else -> append(smallCaps[c.lowercaseChar()] ?: c.lowercaseChar())
+            }
+        }
+    }
+}
+
 data class MenuItemDef(
     val key: String,
     val slot: Int,

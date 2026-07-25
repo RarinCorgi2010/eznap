@@ -10,7 +10,8 @@ description: Plugin nap the cao va chuyen khoan ngan hang (VietQR) cho server Vi
 softdepend:
   - PlaceholderAPI
   - PlayerPoints
-  - Vault
+  - CoinsEngine
+  - ExcellentEconomy
   - ViaVersion
   - floodgate
 

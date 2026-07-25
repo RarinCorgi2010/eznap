@@ -8,8 +8,10 @@ server: 'survival'
 point-unit: 'xu'
 
 economy:
-  # PLAYERPOINTS | VAULT
+  # PLAYERPOINTS | COINSENGINE
   type: PLAYERPOINTS
+  # ID currency trong CoinsEngine (plugins/CoinsEngine/currencies/<id>.yml)
+  currency: coins
 
 card:
   enabled: true
@@ -111,15 +113,15 @@ announce-charge: true
 check-update: true
 
 database:
-  # h2 (mac dinh, khong can cai gi) | mysql
-  engine: h2
-  h2:
-    file: ezpay
+  # sqlite = file local (khong can cai) | mysql = server MySQL/MariaDB
+  type: sqlite
+  # Ten file khi dung sqlite (nam trong thu muc plugin)
+  file: ezpay
   mysql:
     host: localhost
     port: 3306
-    # Khuyến nghị dùng EZPAY_DB_USER và EZPAY_DB_PASSWORD thay vì ghi secret tại đây.
-    user: '${EZPAY_DB_USER}'
-    password: '${EZPAY_DB_PASSWORD}'
     database: ezpay
-    pool-size: 8
+    user: root
+    password: ''
+    max-pool: 15
+    use-ssl: false

@@ -1,5 +1,7 @@
 package net.ezpay.database
 
+import org.bukkit.Bukkit
+import org.bukkit.entity.Player
 import java.sql.Connection
 import java.util.UUID
 
@@ -16,6 +18,37 @@ data class PlayerTotals(
 
 class PlayerDataDAO(private val db: DatabaseManager) {
 
+    /**
+     * PHẢI gọi trên main/global thread.
+     * Chỉ trả về người đã từng vào server (chống nạp nhầm UUID khi gõ sai tên / chưa join).
+     */
+    fun resolveByName(name: String): StoredPlayer? {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return null
+        onlineByName(trimmed)?.let { return StoredPlayer(it.uniqueId, it.name) }
+        runCatching {
+            val m = Bukkit::class.java.getMethod("getOfflinePlayerIfCached", String::class.java)
+            (m.invoke(null, trimmed) as? org.bukkit.OfflinePlayer)?.takeIf { knownPlayer(it) }?.let {
+                return StoredPlayer(it.uniqueId, it.name ?: trimmed)
+            }
+        }
+        @Suppress("DEPRECATION")
+        val offline = Bukkit.getOfflinePlayer(trimmed)
+        if (knownPlayer(offline)) {
+            return StoredPlayer(offline.uniqueId, offline.name ?: trimmed)
+        }
+        // DB chỉ dùng khi UUID đó thực sự đã vào server (bỏ qua bản ghi sai từ trước)
+        findByName(trimmed)?.let { stored ->
+            if (knownPlayer(Bukkit.getOfflinePlayer(stored.uuid))) {
+                return stored
+            }
+        }
+        return null
+    }
+
+    private fun knownPlayer(p: org.bukkit.OfflinePlayer): Boolean =
+        p.isOnline || p.hasPlayedBefore() || Bukkit.getPlayer(p.uniqueId) != null
+
     fun findByName(name: String): StoredPlayer? = db.getConnection().use { conn ->
         conn.prepareStatement(
             "SELECT uuid, player_name FROM ezpay_players WHERE LOWER(player_name) = LOWER(?) LIMIT 1"
@@ -24,6 +57,15 @@ class PlayerDataDAO(private val db: DatabaseManager) {
             ps.executeQuery().use { rs ->
                 if (rs.next()) StoredPlayer(UUID.fromString(rs.getString(1)), rs.getString(2)) else null
             }
+        }
+    }
+
+    companion object {
+        fun onlineByName(name: String): Player? {
+            val n = name.trim()
+            return Bukkit.getPlayerExact(n)
+                ?: Bukkit.getPlayer(n)
+                ?: Bukkit.getOnlinePlayers().firstOrNull { it.name.equals(n, ignoreCase = true) }
         }
     }
 

@@ -24,7 +24,6 @@ dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
     compileOnly("me.clip:placeholderapi:2.11.6")
     compileOnly("org.black_ixx:playerpoints:3.2.7")
-    compileOnly("com.github.MilkBowl:VaultAPI:1.7.1")
     // Check phiên bản client của player để fallback dialog → GUI cho client cũ
     compileOnly("com.viaversion:viaversion-api:5.0.0")
     // Nhận diện player Bedrock/PE + gửi form native (menu, ô nhập seri/pin)
@@ -57,6 +56,7 @@ tasks.processResources {
 }
 
 tasks.shadowJar {
+    mergeServiceFiles()
     relocate("kotlin", "net.ezpay.libs.kotlin")
     relocate("com.zaxxer.hikari", "net.ezpay.libs.hikari")
     relocate("org.slf4j", "net.ezpay.libs.slf4j")

@@ -4,7 +4,6 @@ import net.ezpay.bank.BankTransaction
 import java.sql.Connection
 import java.sql.ResultSet
 import java.sql.SQLException
-import java.sql.Statement
 import java.sql.Timestamp
 import java.util.UUID
 
@@ -16,238 +15,109 @@ class BankLogDAO(private val db: DatabaseManager) {
         source: String = "MINECRAFT", payerDiscordId: String? = null,
         payerName: String? = null, externalRequestId: String? = null,
         discordMessageId: String? = null, payerUuid: UUID? = null
-    ): Long = db.getConnection().use { conn ->
-        conn.prepareStatement(
-            "INSERT INTO ezpay_bank_logs (uuid, player_name, amount, content, provider, status, expired_at, " +
-                "source, payer_discord_id, payer_name, external_request_id, discord_message_id, payer_uuid) " +
-                "VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?)",
-            Statement.RETURN_GENERATED_KEYS
-        ).use { ps ->
-            ps.setString(1, uuid.toString())
-            ps.setString(2, playerName)
-            ps.setLong(3, amount)
-            ps.setString(4, content)
-            ps.setString(5, provider)
-            ps.setTimestamp(6, Timestamp(expiredAtMillis))
-            ps.setString(7, source)
-            ps.setString(8, payerDiscordId)
-            ps.setString(9, payerName)
-            ps.setString(10, externalRequestId)
-            ps.setString(11, discordMessageId)
-            ps.setString(12, payerUuid?.toString())
-            ps.executeUpdate()
-            ps.generatedKeys.use { rs ->
-                if (rs.next()) rs.getLong(1) else error("Không lấy được generated key")
-            }
-        }
+    ): Long = db.insertId(
+        "INSERT INTO ezpay_bank_logs (uuid, player_name, amount, content, provider, status, expired_at, " +
+            "source, payer_discord_id, payer_name, external_request_id, discord_message_id, payer_uuid) " +
+            "VALUES (?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?)"
+    ) {
+        setString(1, uuid.toString()); setString(2, playerName); setLong(3, amount)
+        setString(4, content); setString(5, provider); setTimestamp(6, Timestamp(expiredAtMillis))
+        setString(7, source); setString(8, payerDiscordId); setString(9, payerName)
+        setString(10, externalRequestId); setString(11, discordMessageId); setString(12, payerUuid?.toString())
     }
 
-    fun findById(id: Long): BankTransaction? = db.getConnection().use { conn ->
-        conn.prepareStatement("SELECT * FROM ezpay_bank_logs WHERE id = ?").use { ps ->
-            ps.setLong(1, id)
-            ps.executeQuery().use { rs -> if (rs.next()) rowOf(rs) else null }
-        }
-    }
+    fun findById(id: Long) = db.query("SELECT * FROM ezpay_bank_logs WHERE id = ?", { setLong(1, id) }, ::rowOf)
+    fun findByExternalRequestId(requestId: String) =
+        db.query("SELECT * FROM ezpay_bank_logs WHERE external_request_id = ?", { setString(1, requestId) }, ::rowOf)
 
-    fun findByExternalRequestId(requestId: String): BankTransaction? = db.getConnection().use { conn ->
-        conn.prepareStatement("SELECT * FROM ezpay_bank_logs WHERE external_request_id = ?").use { ps ->
-            ps.setString(1, requestId)
-            ps.executeQuery().use { rs -> if (rs.next()) rowOf(rs) else null }
-        }
-    }
+    fun getPendingByDiscord(discordId: String) = db.query(
+        "SELECT * FROM ezpay_bank_logs WHERE payer_discord_id = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1",
+        { setString(1, discordId) }, ::rowOf
+    )
+    fun getPendingByPayer(uuid: UUID) = db.query(
+        "SELECT * FROM ezpay_bank_logs WHERE payer_uuid = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1",
+        { setString(1, uuid.toString()) }, ::rowOf
+    )
+    fun getPendingByPlayer(uuid: UUID) = db.query(
+        "SELECT * FROM ezpay_bank_logs WHERE uuid = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1",
+        { setString(1, uuid.toString()) }, ::rowOf
+    )
 
-    fun getPendingByDiscord(discordId: String): BankTransaction? = db.getConnection().use { conn ->
-        conn.prepareStatement(
-            "SELECT * FROM ezpay_bank_logs WHERE payer_discord_id = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1"
-        ).use { ps ->
-            ps.setString(1, discordId)
-            ps.executeQuery().use { rs -> if (rs.next()) rowOf(rs) else null }
-        }
-    }
-
-    fun getPendingByPayer(uuid: UUID): BankTransaction? = db.getConnection().use { conn ->
-        conn.prepareStatement(
-            "SELECT * FROM ezpay_bank_logs WHERE payer_uuid = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1"
-        ).use { ps ->
-            ps.setString(1, uuid.toString())
-            ps.executeQuery().use { rs -> if (rs.next()) rowOf(rs) else null }
-        }
-    }
-
-    fun historyByDiscord(discordId: String, offset: Int, limit: Int): List<BankTransaction> =
-        db.getConnection().use { conn ->
-            conn.prepareStatement(
-                "SELECT * FROM ezpay_bank_logs WHERE payer_discord_id = ? ORDER BY id DESC LIMIT ? OFFSET ?"
-            ).use { ps ->
-                ps.setString(1, discordId)
-                ps.setInt(2, limit)
-                ps.setInt(3, offset)
-                ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rowOf(rs)) } }
-            }
-        }
+    fun historyByDiscord(discordId: String, offset: Int, limit: Int) = db.queryList(
+        "SELECT * FROM ezpay_bank_logs WHERE payer_discord_id = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+        { setString(1, discordId); setInt(2, limit); setInt(3, offset) }, ::rowOf
+    )
+    fun history(uuid: UUID, offset: Int, limit: Int) = db.queryList(
+        "SELECT * FROM ezpay_bank_logs WHERE uuid = ? ORDER BY id DESC LIMIT ? OFFSET ?",
+        { setString(1, uuid.toString()); setInt(2, limit); setInt(3, offset) }, ::rowOf
+    )
 
     fun updateDiscordMessage(id: Long, discordMessageId: String) {
-        db.getConnection().use { conn ->
-            conn.prepareStatement("UPDATE ezpay_bank_logs SET discord_message_id = ? WHERE id = ?").use { ps ->
-                ps.setString(1, discordMessageId)
-                ps.setLong(2, id)
-                ps.executeUpdate()
-            }
+        db.exec("UPDATE ezpay_bank_logs SET discord_message_id = ? WHERE id = ?") {
+            setString(1, discordMessageId); setLong(2, id)
         }
     }
 
     fun recordAmountMismatch(id: Long, receivedAmount: Long) {
-        db.getConnection().use { conn ->
-            conn.prepareStatement("UPDATE ezpay_bank_logs SET received_amount = ? WHERE id = ?").use { ps ->
-                ps.setLong(1, receivedAmount)
-                ps.setLong(2, id)
-                ps.executeUpdate()
-            }
+        db.exec("UPDATE ezpay_bank_logs SET received_amount = ? WHERE id = ?") {
+            setLong(1, receivedAmount); setLong(2, id)
         }
     }
 
-    fun contentExists(content: String): Boolean = db.getConnection().use { conn ->
-        conn.prepareStatement("SELECT 1 FROM ezpay_bank_logs WHERE content = ? LIMIT 1").use { ps ->
-            ps.setString(1, content)
-            ps.executeQuery().use { rs -> rs.next() }
-        }
-    }
+    fun contentExists(content: String): Boolean =
+        db.query("SELECT 1 FROM ezpay_bank_logs WHERE content = ? LIMIT 1", { setString(1, content) }) { true } == true
 
-    /** Đã có giao dịch ngân hàng này được ghi nhận chưa (chống dupe). */
-    fun bankTxExists(bankTxId: String): Boolean = db.getConnection().use { conn ->
-        conn.prepareStatement("SELECT 1 FROM ezpay_bank_logs WHERE bank_tx_id = ? LIMIT 1").use { ps ->
-            ps.setString(1, bankTxId)
-            ps.executeQuery().use { rs -> rs.next() }
-        }
-    }
+    fun bankTxExists(bankTxId: String): Boolean =
+        db.query("SELECT 1 FROM ezpay_bank_logs WHERE bank_tx_id = ? LIMIT 1", { setString(1, bankTxId) }) { true } == true
 
     fun claimForCredit(id: Long, bankTxId: String, receivedAmount: Long): Boolean = try {
-        db.getConnection().use { conn ->
-            conn.prepareStatement(
-                "UPDATE ezpay_bank_logs SET status = 'CREDITING', bank_tx_id = ?, received_amount = ? " +
-                    "WHERE id = ? AND status IN ('PENDING', 'EXPIRED')"
-            ).use { ps ->
-                ps.setString(1, bankTxId)
-                ps.setLong(2, receivedAmount)
-                ps.setLong(3, id)
-                ps.executeUpdate() == 1
-            }
-        }
-    } catch (_: SQLException) {
-        false
-    }
+        db.exec(
+            "UPDATE ezpay_bank_logs SET status = 'CREDITING', bank_tx_id = ?, received_amount = ? " +
+                "WHERE id = ? AND status IN ('PENDING', 'EXPIRED')"
+        ) { setString(1, bankTxId); setLong(2, receivedAmount); setLong(3, id) } == 1
+    } catch (_: SQLException) { false }
 
     fun releaseCreditClaim(id: Long) {
-        db.getConnection().use { conn ->
-            conn.prepareStatement(
-                "UPDATE ezpay_bank_logs SET status = 'PENDING', bank_tx_id = NULL " +
-                    "WHERE id = ? AND status = 'CREDITING'"
-            ).use { ps ->
-                ps.setLong(1, id)
-                ps.executeUpdate()
-            }
+        db.exec("UPDATE ezpay_bank_logs SET status = 'PENDING', bank_tx_id = NULL WHERE id = ? AND status = 'CREDITING'") {
+            setLong(1, id)
         }
     }
 
-    /**
-     * Chốt SUCCESS + ghi bank_tx_id (UNIQUE) trong transaction đang mở.
-     * Trả về false nếu bank_tx_id đã tồn tại (bị race — polling chạy song song).
-     */
-    fun markSuccess(conn: Connection, id: Long, bankTxId: String, pointGiven: Int, receivedAmount: Long): Boolean {
-        return try {
-            conn.prepareStatement(
-                "UPDATE ezpay_bank_logs SET status = 'SUCCESS', bank_tx_id = ?, point_given = ?, received_amount = ?, " +
-                    "completed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'CREDITING' AND bank_tx_id = ?"
-            ).use { ps ->
-                ps.setString(1, bankTxId)
-                ps.setInt(2, pointGiven)
-                ps.setLong(3, receivedAmount)
-                ps.setLong(4, id)
-                ps.setString(5, bankTxId)
-                ps.executeUpdate() > 0
-            }
-        } catch (e: SQLException) {
-            // Vi phạm UNIQUE constraint bank_tx_id — giao dịch đã được ghi nhận trước đó
-            false
+    fun markSuccess(conn: Connection, id: Long, bankTxId: String, pointGiven: Int, receivedAmount: Long): Boolean = try {
+        conn.prepareStatement(
+            "UPDATE ezpay_bank_logs SET status = 'SUCCESS', bank_tx_id = ?, point_given = ?, received_amount = ?, " +
+                "completed_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'CREDITING' AND bank_tx_id = ?"
+        ).use { ps ->
+            ps.setString(1, bankTxId); ps.setInt(2, pointGiven); ps.setLong(3, receivedAmount)
+            ps.setLong(4, id); ps.setString(5, bankTxId); ps.executeUpdate() > 0
         }
-    }
+    } catch (_: SQLException) { false }
 
     fun markStatus(id: Long, status: String) {
-        db.getConnection().use { conn ->
-            conn.prepareStatement("UPDATE ezpay_bank_logs SET status = ? WHERE id = ?").use { ps ->
-                ps.setString(1, status)
-                ps.setLong(2, id)
-                ps.executeUpdate()
-            }
-        }
+        db.exec("UPDATE ezpay_bank_logs SET status = ? WHERE id = ?") { setString(1, status); setLong(2, id) }
     }
 
-    fun getPendingAll(includeExpiredLate: Boolean): List<BankTransaction> = db.getConnection().use { conn ->
+    fun getPendingAll(includeExpiredLate: Boolean): List<BankTransaction> {
         val statuses = if (includeExpiredLate) "('PENDING', 'EXPIRED')" else "('PENDING')"
-        conn.prepareStatement(
-            "SELECT * FROM ezpay_bank_logs WHERE status IN $statuses ORDER BY id"
-        ).use { ps ->
-            ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rowOf(rs)) } }
-        }
+        return db.queryList("SELECT * FROM ezpay_bank_logs WHERE status IN $statuses ORDER BY id", map = ::rowOf)
     }
 
-    fun getPendingByPlayer(uuid: UUID): BankTransaction? = db.getConnection().use { conn ->
-        conn.prepareStatement(
-            "SELECT * FROM ezpay_bank_logs WHERE uuid = ? AND status = 'PENDING' ORDER BY id DESC LIMIT 1"
-        ).use { ps ->
-            ps.setString(1, uuid.toString())
-            ps.executeQuery().use { rs -> if (rs.next()) rowOf(rs) else null }
-        }
-    }
+    fun statsSince(days: Int): Pair<Int, Long> =
+        db.query(
+            "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM ezpay_bank_logs WHERE status = 'SUCCESS' AND ${db.dateSince("created_at", days)}"
+        ) { getInt(1) to getLong(2) } ?: (0 to 0L)
 
-    fun history(uuid: UUID, offset: Int, limit: Int): List<BankTransaction> = db.getConnection().use { conn ->
-        conn.prepareStatement(
-            "SELECT * FROM ezpay_bank_logs WHERE uuid = ? ORDER BY id DESC LIMIT ? OFFSET ?"
-        ).use { ps ->
-            ps.setString(1, uuid.toString())
-            ps.setInt(2, limit)
-            ps.setInt(3, offset)
-            ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rowOf(rs)) } }
-        }
-    }
-
-    fun statsSince(days: Int): Pair<Int, Long> {
-        val condition =
-            if (db.isMysql) "created_at >= DATE_SUB(NOW(), INTERVAL $days DAY)"
-            else "created_at >= DATEADD('DAY', -$days, CURRENT_TIMESTAMP)"
-        return db.getConnection().use { conn ->
-            conn.prepareStatement(
-                "SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM ezpay_bank_logs WHERE status = 'SUCCESS' AND $condition"
-            ).use { ps ->
-                ps.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) to rs.getLong(2) else 0 to 0L }
-            }
-        }
-    }
-
-    fun countPendingAll(): Int = db.getConnection().use { conn ->
-        conn.prepareStatement("SELECT COUNT(*) FROM ezpay_bank_logs WHERE status = 'PENDING'").use { ps ->
-            ps.executeQuery().use { rs -> if (rs.next()) rs.getInt(1) else 0 }
-        }
-    }
+    fun countPendingAll(): Int =
+        db.query("SELECT COUNT(*) FROM ezpay_bank_logs WHERE status = 'PENDING'") { getInt(1) } ?: 0
 
     private fun rowOf(rs: ResultSet) = BankTransaction(
-        id = rs.getLong("id"),
-        uuid = UUID.fromString(rs.getString("uuid")),
-        playerName = rs.getString("player_name"),
-        amount = rs.getLong("amount"),
-        content = rs.getString("content"),
-        provider = rs.getString("provider"),
-        bankTxId = rs.getString("bank_tx_id"),
-        status = rs.getString("status"),
-        pointGiven = rs.getInt("point_given"),
-        expiredAtMillis = rs.getTimestamp("expired_at")?.time ?: 0L,
-        createdAtMillis = rs.getTimestamp("created_at")?.time ?: 0L,
-        source = rs.getString("source") ?: "MINECRAFT",
-        payerDiscordId = rs.getString("payer_discord_id"),
-        payerName = rs.getString("payer_name"),
-        externalRequestId = rs.getString("external_request_id"),
-        discordMessageId = rs.getString("discord_message_id"),
-        receivedAmount = rs.getLong("received_amount").let { if (rs.wasNull()) null else it },
-        payerUuid = rs.getString("payer_uuid")?.let(UUID::fromString)
+        rs.getLong("id"), UUID.fromString(rs.getString("uuid")), rs.getString("player_name"),
+        rs.getLong("amount"), rs.getString("content"), rs.getString("provider"),
+        rs.getString("bank_tx_id"), rs.getString("status"), rs.getInt("point_given"),
+        rs.getTimestamp("expired_at")?.time ?: 0L, rs.getTimestamp("created_at")?.time ?: 0L,
+        rs.getString("source") ?: "MINECRAFT", rs.getString("payer_discord_id"), rs.getString("payer_name"),
+        rs.getString("external_request_id"), rs.getString("discord_message_id"),
+        rs.getLong("received_amount").let { if (rs.wasNull()) null else it },
+        rs.getString("payer_uuid")?.let(UUID::fromString)
     )
 }

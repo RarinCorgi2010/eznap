@@ -1,23 +1,18 @@
 package net.ezpay.milestone
 
 import net.ezpay.config.Milestones
-import net.ezpay.database.MilestoneDAO
+import net.ezpay.database.DatabaseManager
 import net.ezpay.utils.FormatUtils
 import net.ezpay.utils.SchedulerUtils
 import org.bukkit.Bukkit
+import java.sql.SQLException
 import java.util.UUID
 
-/**
- * Check + trao mốc đợt (mocnap.yml) và mốc tổng (mocnaptong.yml) sau mỗi giao dịch SUCCESS.
- * Gọi từ ASYNC thread — phần dispatch command tự switch về main thread.
- */
 class MilestoneManager(
     private val seasonal: Milestones,
     private val total: Milestones,
-    private val milestoneDAO: MilestoneDAO
+    private val db: DatabaseManager
 ) {
-
-    /** Gọi sau khi upsertTotal xong. newTotal = tổng nạp mới (thẻ + bank). */
     fun check(uuid: UUID, playerName: String, newTotal: Long) {
         checkOne(seasonal, uuid, playerName, newTotal)
         checkOne(total, uuid, playerName, newTotal)
@@ -25,12 +20,10 @@ class MilestoneManager(
 
     private fun checkOne(config: Milestones, uuid: UUID, playerName: String, newTotal: Long) {
         if (!config.enabled) return
-        // Vượt nhiều mốc cùng lúc → trao tất cả; DB PRIMARY KEY chống nhận lại
         for (entry in config.entries) {
             if (newTotal < entry.threshold) break
             val key = config.milestoneKey(entry.threshold)
-            if (milestoneDAO.hasClaimed(uuid, key)) continue
-            if (!milestoneDAO.markClaimed(uuid, key)) continue
+            if (hasClaimed(uuid, key) || !markClaimed(uuid, key)) continue
             SchedulerUtils.runSync {
                 entry.commands.forEach { cmd ->
                     Bukkit.dispatchCommand(
@@ -46,5 +39,29 @@ class MilestoneManager(
         }
     }
 
-    fun resetSeasonal(uuid: UUID): Int = milestoneDAO.resetSeasonal(uuid, seasonal.keyPrefix)
+    fun resetSeasonal(uuid: UUID): Int = db.getConnection().use { conn ->
+        conn.prepareStatement("DELETE FROM ezpay_milestones WHERE uuid = ? AND milestone LIKE ?").use { ps ->
+            ps.setString(1, uuid.toString())
+            ps.setString(2, "${seasonal.keyPrefix}%")
+            ps.executeUpdate()
+        }
+    }
+
+    private fun hasClaimed(uuid: UUID, milestone: String): Boolean = db.getConnection().use { conn ->
+        conn.prepareStatement("SELECT 1 FROM ezpay_milestones WHERE uuid = ? AND milestone = ?").use { ps ->
+            ps.setString(1, uuid.toString())
+            ps.setString(2, milestone)
+            ps.executeQuery().use { it.next() }
+        }
+    }
+
+    private fun markClaimed(uuid: UUID, milestone: String): Boolean = db.getConnection().use { conn ->
+        try {
+            conn.prepareStatement("INSERT INTO ezpay_milestones (uuid, milestone) VALUES (?, ?)").use { ps ->
+                ps.setString(1, uuid.toString())
+                ps.setString(2, milestone)
+                ps.executeUpdate() > 0
+            }
+        } catch (_: SQLException) { false }
+    }
 }

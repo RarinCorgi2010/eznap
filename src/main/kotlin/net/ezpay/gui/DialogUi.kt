@@ -21,15 +21,9 @@ import net.kyori.adventure.text.Component
 import net.kyori.adventure.text.event.ClickCallback
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
 import org.bukkit.entity.Player
-import org.bukkit.Bukkit
 import java.util.UUID
 
-/**
- * Giao diện Dialog (MC 1.21.6+): menu chọn loại thẻ/mệnh giá bằng nút bấm,
- * nhập seri + pin / số tiền bằng ô text trong dialog.
- *
- * CHÚ Ý: class này chỉ được khởi tạo khi DialogSupport.available == true.
- */
+/** Dialog UI (MC 1.21.6+) — chỉ khởi tạo khi DialogSupport.available. */
 class DialogUi(
     private val config: MainConfig,
     private val language: Language,
@@ -37,307 +31,173 @@ class DialogUi(
     private val bankManager: BankManager,
     private val pointTransfer: PointTransferService
 ) {
-
     private val legacy = LegacyComponentSerializer.legacySection()
-
-    private fun comp(key: String, vararg pairs: Pair<String, Any?>): Component =
-        legacy.deserialize(language.raw(key, *pairs))
-
-    /** Dòng trống đệm để nhãn ô nhập không bị sát mép trên và bị cắt chữ. */
-    private fun spacer(): Component = Component.text(" ")
-
-    private fun inputSpacing(): List<DialogBody> = listOf(
-        DialogBody.plainMessage(spacer()),
-        DialogBody.plainMessage(spacer())
-    )
-
-    private fun button(label: Component, action: DialogAction?, width: Int = 200): ActionButton =
+    private fun c(key: String, vararg p: Pair<String, Any?>) = legacy.deserialize(language.raw(key, *p))
+    private fun spacer() = Component.text(" ")
+    private fun btn(label: Component, action: DialogAction?, width: Int = 200) =
         ActionButton.create(label, null, width, action)
+    private fun click(handler: (DialogResponseView, Player) -> Unit) = DialogAction.customClick(
+        DialogActionCallback { response, audience ->
+            (audience as? Player)?.let { handler(response, it) }
+        },
+        ClickCallback.Options.builder().uses(1).build()
+    )
+    private fun labelVnd(amount: Long, point: Int) =
+        legacy.deserialize(UiFont.apply("§e${FormatUtils.formatVnd(amount)} §f(§a+$point ${config.pointUnit}§f)"))
 
-    private fun click(handler: (DialogResponseView, Player) -> Unit): DialogAction =
-        DialogAction.customClick(
-            DialogActionCallback { response, audience ->
-                val player = audience as? Player ?: return@DialogActionCallback
-                handler(response, player)
-            },
-            ClickCallback.Options.builder().uses(1).build()
-        )
-
-    private fun multiActionDialog(
-        title: Component,
-        buttons: List<ActionButton>,
-        columns: Int = 1,
-        body: Component? = null,
-        back: ((Player) -> Unit)? = null
-    ): Dialog = Dialog.create { factory ->
-        factory.empty()
+    private fun menu(
+        title: Component, buttons: List<ActionButton>, columns: Int = 1,
+        body: Component? = null, back: ((Player) -> Unit)? = null
+    ): Dialog = Dialog.create { f ->
+        f.empty()
             .base(DialogBase.builder(title).canCloseWithEscape(true)
                 .body(body?.let { listOf(DialogBody.plainMessage(it), DialogBody.plainMessage(spacer())) } ?: emptyList())
                 .build())
-            .type(
-                DialogType.multiAction(buttons)
-                    .exitAction(button(comp(if (back == null) "dialog.cancel" else "dialog.back"),
-                        back?.let { callback -> click { _, p -> callback(p) } }, 150))
-                    .columns(columns)
-                    .build()
-            )
+            .type(DialogType.multiAction(buttons)
+                .exitAction(btn(c(if (back == null) "dialog.cancel" else "dialog.back"),
+                    back?.let { cb -> click { _, p -> cb(p) } }, 150))
+                .columns(columns).build())
     }
 
-    // ---------- Menu tổng hợp ----------
+    private fun confirmInput(
+        title: Component, hint: Component?, inputs: List<DialogInput>,
+        onOk: (DialogResponseView, Player) -> Unit
+    ): Dialog = Dialog.create { f ->
+        val body = buildList {
+            if (hint != null) add(DialogBody.plainMessage(hint))
+            add(DialogBody.plainMessage(spacer())); add(DialogBody.plainMessage(spacer()))
+        }
+        f.empty()
+            .base(DialogBase.builder(title).canCloseWithEscape(true).body(body).inputs(inputs).build())
+            .type(DialogType.confirmation(
+                btn(c("dialog.confirm"), click(onOk), 150),
+                btn(c("dialog.cancel"), null, 150)
+            ))
+    }
 
-    /** Menu chọn hình thức nạp: thẻ cào hoặc chuyển khoản (ẩn mục đang tắt). */
+    private fun textIn(key: String, id: String, max: Int = 20) =
+        DialogInput.text(id, c(key)).width(300).maxLength(max).build()
+
+    // --- public entry ---
+
     fun openDonate(player: Player) {
-        val buttons = mutableListOf<ActionButton>()
-        if (config.cardEnabled) {
-            buttons += button(comp("dialog.donate-card"), click { _, p -> openCardType(p) })
+        val buttons = buildList {
+            if (config.cardEnabled) add(btn(c("dialog.donate-card"), click { _, p -> openCardType(p) }))
+            if (config.bankEnabled) add(btn(c("dialog.donate-bank"), click { _, p -> openBankAmount(p) }))
+            add(btn(c("dialog.donate-gift"), click { _, p -> openGiftHub(p) }))
         }
-        if (config.bankEnabled) {
-            buttons += button(comp("dialog.donate-bank"), click { _, p -> openBankAmount(p) })
-        }
-        buttons += button(comp("dialog.donate-gift"), click { _, p -> openGiftHub(p) })
-        player.showDialog(multiActionDialog(comp("dialog.donate-title"), buttons, columns = 1,
-            body = comp("dialog.donate-hint")))
+        player.showDialog(menu(c("dialog.donate-title"), buttons, body = c("dialog.donate-hint")))
     }
 
     fun openGiftHub(player: Player) {
-        val buttons = mutableListOf(
-            button(comp("dialog.gift-point"), click { _, p -> openPointTransfer(p) })
-        )
-        if (config.cardEnabled) buttons += button(comp("dialog.gift-card"), click { _, p -> openGiftTarget(p, true) })
-        if (config.bankEnabled) buttons += button(comp("dialog.gift-bank"), click { _, p -> openGiftTarget(p, false) })
-        player.showDialog(multiActionDialog(comp("dialog.gift-menu-title"), buttons,
-            body = comp("dialog.gift-menu-hint"), back = ::openDonate))
+        val buttons = buildList {
+            add(btn(c("dialog.gift-point"), click { _, p -> openPointTransfer(p) }))
+            if (config.cardEnabled) add(btn(c("dialog.gift-card"), click { _, p -> openGiftTarget(p, true) }))
+            if (config.bankEnabled) add(btn(c("dialog.gift-bank"), click { _, p -> openGiftTarget(p, false) }))
+        }
+        player.showDialog(menu(c("dialog.gift-menu-title"), buttons, body = c("dialog.gift-menu-hint"), back = ::openDonate))
+    }
+
+    fun openGiftDonate(player: Player, uuid: UUID, name: String) {
+        val buttons = buildList {
+            if (config.cardEnabled) add(btn(c("dialog.donate-card"), click { _, p -> openCardType(p, uuid, name) }))
+            if (config.bankEnabled) add(btn(c("dialog.donate-bank"), click { _, p -> openBankAmount(p, uuid, name) }))
+        }
+        player.showDialog(menu(c("dialog.gift-title", "player" to name), buttons,
+            body = c("dialog.gift-recipient-hint", "player" to name), back = ::openGiftHub))
+    }
+
+    fun openCardType(player: Player, giftUuid: UUID? = null, giftName: String? = null) {
+        val gift = giftUuid != null && giftName != null
+        val buttons = CardType.entries.filter { it in config.enabledCardTypes }.map { type ->
+            btn(legacy.deserialize(UiFont.apply("§e${type.display}")),
+                click { _, p -> openCardPrice(p, type, giftUuid, giftName) })
+        }
+        val title = if (gift) c("dialog.gift-type-title", "player" to giftName!!) else c("dialog.type-title")
+        val body = if (gift) c("dialog.gift-recipient-hint", "player" to giftName!!) else c("dialog.card-type-hint")
+        val back: (Player) -> Unit = if (gift) ({ p -> openGiftDonate(p, giftUuid!!, giftName!!) }) else ::openDonate
+        player.showDialog(menu(title, buttons, 2, body, back))
+    }
+
+    fun openCardPrice(player: Player, type: CardType, giftUuid: UUID? = null, giftName: String? = null) {
+        val gift = giftUuid != null && giftName != null
+        val extra = config.currentExtraRate()
+        val buttons = config.donateAmounts.keys.sorted().map { price ->
+            val point = PointCalculator.applyPromo(PointCalculator.basePointFor(price, config.donateAmounts), extra)
+            btn(labelVnd(price.toLong(), point), click { _, p -> openCardInput(p, type, price, giftUuid, giftName) })
+        }
+        val title = if (gift) c("dialog.gift-price-title", "player" to giftName!!)
+        else c("dialog.price-title", "type" to type.display)
+        val body = if (gift) c("dialog.gift-card-summary", "player" to giftName!!, "type" to type.display)
+        else c("dialog.card-price-hint")
+        player.showDialog(menu(title, buttons, 2, body) { p -> openCardType(p, giftUuid, giftName) })
+    }
+
+    fun openCardInput(player: Player, type: CardType, price: Int, giftUuid: UUID? = null, giftName: String? = null) {
+        val gift = giftUuid != null && giftName != null
+        val title = if (gift) c("dialog.gift-card-title", "player" to giftName!!)
+        else c("dialog.card-title", "type" to type.display, "price" to FormatUtils.formatVnd(price.toLong()))
+        player.showDialog(confirmInput(title, c("dialog.card-hint"),
+            listOf(textIn("dialog.seri-label", "seri"), textIn("dialog.pin-label", "pin"))
+        ) { response, p ->
+            val seri = response.getText("seri")?.trim().orEmpty()
+            val pin = response.getText("pin")?.trim().orEmpty()
+            if (gift) cardManager.submitGift(p, giftUuid!!, giftName!!, type, price, seri, pin)
+            else cardManager.submit(p.uniqueId, p.name, type, price, seri, pin)
+        })
+    }
+
+    fun openBankAmount(player: Player, giftUuid: UUID? = null, giftName: String? = null) {
+        val gift = giftUuid != null && giftName != null
+        val extra = config.currentExtraRate()
+        val buttons = config.amountsGui.map { amount ->
+            val point = PointCalculator.bankPoint(amount, config.bankRate, extra)
+            btn(labelVnd(amount, point), click { _, p ->
+                if (gift) bankManager.createGift(p, giftUuid!!, giftName!!, amount) else bankManager.create(p, amount)
+            })
+        } + btn(c("dialog.custom-amount"), click { _, p -> openBankCustom(p, giftUuid, giftName) })
+        val title = if (gift) c("dialog.gift-bank-title", "player" to giftName!!) else c("dialog.bank-title")
+        val body = if (gift) c("dialog.gift-recipient-hint", "player" to giftName!!) else c("dialog.bank-hint")
+        val back: (Player) -> Unit = if (gift) ({ p -> openGiftDonate(p, giftUuid!!, giftName!!) }) else ::openDonate
+        player.showDialog(menu(title, buttons, 2, body, back))
+    }
+
+    fun openBankCustom(player: Player, giftUuid: UUID? = null, giftName: String? = null) {
+        val gift = giftUuid != null && giftName != null
+        val title = if (gift) c("dialog.gift-bank-title", "player" to giftName!!) else c("dialog.bank-custom-title")
+        player.showDialog(confirmInput(title, c("dialog.bank-custom-hint"),
+            listOf(textIn("dialog.amount-label", "amount", 9))
+        ) { response, p ->
+            val amount = response.getText("amount")?.replace(".", "")?.replace(",", "")?.toLongOrNull()
+            if (amount == null) language.send(p, if (gift) "bank.gift-usage" else "bank.usage")
+            else if (gift) bankManager.createGift(p, giftUuid!!, giftName!!, amount)
+            else bankManager.create(p, amount)
+        })
     }
 
     private fun openPointTransfer(player: Player) {
-        val dialog = Dialog.create { factory -> factory.empty()
-            .base(DialogBase.builder(comp("dialog.gift-point-title"))
-                .canCloseWithEscape(true).body(inputSpacing()).inputs(listOf(
-                    DialogInput.text("player", comp("dialog.player-label")).width(300).maxLength(16).build(),
-                    DialogInput.text("amount", comp("dialog.point-label")).width(300).maxLength(10).build()
-                )).build())
-            .type(DialogType.confirmation(button(comp("dialog.confirm"), click { response, p ->
-                val name = response.getText("player")?.trim().orEmpty()
-                val amount = response.getText("amount")?.trim()?.toIntOrNull()
-                if (amount == null) language.send(p, "gift.point-invalid") else pointTransfer.transfer(p, name, amount)
-            }, 150), button(comp("dialog.cancel"), null, 150))) }
-        player.showDialog(dialog)
+        player.showDialog(confirmInput(c("dialog.gift-point-title"), null,
+            listOf(textIn("dialog.player-label", "player", 16), textIn("dialog.point-label", "amount", 10))
+        ) { response, p ->
+            val amount = response.getText("amount")?.trim()?.toIntOrNull()
+            if (amount == null) language.send(p, "gift.point-invalid")
+            else pointTransfer.transfer(p, response.getText("player")?.trim().orEmpty(), amount)
+        })
     }
 
     private fun openGiftTarget(player: Player, card: Boolean) {
-        val dialog = Dialog.create { factory -> factory.empty()
-            .base(DialogBase.builder(comp(if (card) "dialog.gift-card-target-title" else "dialog.gift-bank-target-title"))
-                .canCloseWithEscape(true).body(inputSpacing()).inputs(listOf(
-                    DialogInput.text("player", comp("dialog.player-label")).width(300).maxLength(16).build()
-                )).build())
-            .type(DialogType.confirmation(button(comp("dialog.confirm"), click { response, p ->
-                val input = response.getText("player")?.trim().orEmpty()
-                val target = Bukkit.getPlayerExact(input)
-                if (target == null || target.uniqueId == p.uniqueId) {
+        player.showDialog(confirmInput(
+            c(if (card) "dialog.gift-card-target-title" else "dialog.gift-bank-target-title"),
+            null, listOf(textIn("dialog.player-label", "player", 16))
+        ) { response, p ->
+            val input = response.getText("player")?.trim().orEmpty()
+            val target = net.ezpay.database.PlayerDataDAO.onlineByName(input)
+            when {
+                target == null || target.uniqueId == p.uniqueId ->
                     language.send(p, if (target?.uniqueId == p.uniqueId) "bank.gift-self" else "general.player-not-found", "player" to input)
-                } else if (card) openGiftCardType(p, target.uniqueId, target.name)
-                else openGiftBankAmount(p, target.uniqueId, target.name)
-            }, 150), button(comp("dialog.cancel"), null, 150))) }
-        player.showDialog(dialog)
-    }
-
-    fun openGiftDonate(player: Player, beneficiaryUuid: UUID, beneficiaryName: String) {
-        val buttons = mutableListOf<ActionButton>()
-        if (config.cardEnabled) buttons += button(comp("dialog.donate-card"), click { _, p ->
-            openGiftCardType(p, beneficiaryUuid, beneficiaryName)
+                card -> openCardType(p, target.uniqueId, target.name)
+                else -> openBankAmount(p, target.uniqueId, target.name)
+            }
         })
-        if (config.bankEnabled) buttons += button(comp("dialog.donate-bank"), click { _, p ->
-            openGiftBankAmount(p, beneficiaryUuid, beneficiaryName)
-        })
-        player.showDialog(multiActionDialog(comp("dialog.gift-title", "player" to beneficiaryName), buttons,
-            body = comp("dialog.gift-recipient-hint", "player" to beneficiaryName), back = ::openGiftHub))
-    }
-
-    private fun openGiftCardType(player: Player, uuid: UUID, name: String) {
-        val buttons = CardType.entries.filter { it in config.enabledCardTypes }.map { type ->
-            button(legacy.deserialize(UiFont.apply("§e${type.display}")), click { _, p -> openGiftCardPrice(p, uuid, name, type) })
-        }
-        player.showDialog(multiActionDialog(comp("dialog.gift-type-title", "player" to name), buttons, 2,
-            body = comp("dialog.gift-recipient-hint", "player" to name),
-            back = { p -> openGiftDonate(p, uuid, name) }))
-    }
-
-    private fun openGiftCardPrice(player: Player, uuid: UUID, name: String, type: CardType) {
-        val buttons = config.donateAmounts.keys.sorted().map { price ->
-            val point = PointCalculator.applyPromo(
-                PointCalculator.basePointFor(price, config.donateAmounts), config.currentExtraRate())
-            button(legacy.deserialize(UiFont.apply("§e${FormatUtils.formatVnd(price.toLong())} §f(§a+$point ${config.pointUnit}§f)")),
-                click { _, p -> openGiftCardInput(p, uuid, name, type, price) })
-        }
-        player.showDialog(multiActionDialog(comp("dialog.gift-price-title", "player" to name), buttons, 2,
-            body = comp("dialog.gift-card-summary", "player" to name, "type" to type.display),
-            back = { p -> openGiftCardType(p, uuid, name) }))
-    }
-
-    private fun openGiftCardInput(player: Player, uuid: UUID, name: String, type: CardType, price: Int) {
-        val dialog = Dialog.create { factory -> factory.empty()
-            .base(DialogBase.builder(comp("dialog.gift-card-title", "player" to name))
-                .canCloseWithEscape(true).body(listOf(DialogBody.plainMessage(comp("dialog.card-hint")),
-                    DialogBody.plainMessage(spacer()), DialogBody.plainMessage(spacer())))
-                .inputs(listOf(
-                    DialogInput.text("seri", comp("dialog.seri-label")).width(300).maxLength(20).build(),
-                    DialogInput.text("pin", comp("dialog.pin-label")).width(300).maxLength(20).build()
-                )).build())
-            .type(DialogType.confirmation(
-                button(comp("dialog.confirm"), click { response, p ->
-                    cardManager.submitGift(p, uuid, name, type, price,
-                        response.getText("seri")?.trim() ?: "", response.getText("pin")?.trim() ?: "")
-                }, 150), button(comp("dialog.cancel"), null, 150))) }
-        player.showDialog(dialog)
-    }
-
-    private fun openGiftBankAmount(player: Player, uuid: UUID, name: String) {
-        val buttons = config.amountsGui.map { amount ->
-            val point = PointCalculator.bankPoint(amount, config.bankRate, config.currentExtraRate())
-            button(legacy.deserialize(UiFont.apply("§e${FormatUtils.formatVnd(amount)} §f(§a+$point ${config.pointUnit}§f)")),
-                click { _, p -> bankManager.createGift(p, uuid, name, amount) })
-        } + button(comp("dialog.custom-amount"), click { _, p -> openGiftBankCustom(p, uuid, name) })
-        player.showDialog(multiActionDialog(comp("dialog.gift-bank-title", "player" to name), buttons, 2,
-            body = comp("dialog.gift-recipient-hint", "player" to name),
-            back = { p -> openGiftDonate(p, uuid, name) }))
-    }
-
-    private fun openGiftBankCustom(player: Player, uuid: UUID, name: String) {
-        val dialog = Dialog.create { factory -> factory.empty()
-            .base(DialogBase.builder(comp("dialog.gift-bank-title", "player" to name))
-                .canCloseWithEscape(true).body(listOf(DialogBody.plainMessage(comp("dialog.bank-custom-hint")),
-                    DialogBody.plainMessage(spacer()), DialogBody.plainMessage(spacer())))
-                .inputs(listOf(DialogInput.text("amount", comp("dialog.amount-label"))
-                    .width(300).maxLength(9).build())).build())
-            .type(DialogType.confirmation(
-                button(comp("dialog.confirm"), click { response, p ->
-                    val amount = response.getText("amount")?.replace(".", "")?.replace(",", "")?.toLongOrNull()
-                    if (amount == null) language.send(p, "bank.gift-usage")
-                    else bankManager.createGift(p, uuid, name, amount)
-                }, 150), button(comp("dialog.cancel"), null, 150))) }
-        player.showDialog(dialog)
-    }
-
-    // ---------- Luồng nạp thẻ ----------
-
-    fun openCardType(player: Player) {
-        val types = CardType.entries.filter { it in config.enabledCardTypes }
-        val buttons = types.map { type ->
-            button(legacy.deserialize(UiFont.apply("§e${type.display}")), click { _, p -> openCardPrice(p, type) })
-        }
-        player.showDialog(multiActionDialog(comp("dialog.type-title"), buttons, columns = 2,
-            body = comp("dialog.card-type-hint"), back = ::openDonate))
-    }
-
-    fun openCardPrice(player: Player, type: CardType) {
-        val extraRate = config.currentExtraRate()
-        val buttons = config.donateAmounts.keys.sorted().map { price ->
-            val point = PointCalculator.applyPromo(
-                PointCalculator.basePointFor(price, config.donateAmounts), extraRate
-            )
-            val label = legacy.deserialize(UiFont.apply(
-                "§e${FormatUtils.formatVnd(price.toLong())} §f(§a+$point ${config.pointUnit}§f)"
-            ))
-            button(label, click { _, p -> openCardInput(p, type, price) })
-        }
-        player.showDialog(
-            multiActionDialog(comp("dialog.price-title", "type" to type.display), buttons, columns = 2,
-                body = comp("dialog.card-price-hint"), back = ::openCardType)
-        )
-    }
-
-    fun openCardInput(player: Player, type: CardType, price: Int) {
-        val dialog = Dialog.create { factory ->
-            factory.empty()
-                .base(
-                    DialogBase.builder(
-                        comp("dialog.card-title",
-                            "type" to type.display,
-                            "price" to FormatUtils.formatVnd(price.toLong()))
-                    )
-                        .canCloseWithEscape(true)
-                        .body(
-                            listOf(
-                                DialogBody.plainMessage(comp("dialog.card-hint")),
-                                DialogBody.plainMessage(spacer()),
-                                DialogBody.plainMessage(spacer())
-                            )
-                        )
-                        .inputs(
-                            listOf(
-                                DialogInput.text("seri", comp("dialog.seri-label"))
-                                    .width(300).maxLength(20).build(),
-                                DialogInput.text("pin", comp("dialog.pin-label"))
-                                    .width(300).maxLength(20).build()
-                            )
-                        )
-                        .build()
-                )
-                .type(
-                    DialogType.confirmation(
-                        button(comp("dialog.confirm"), click { response, p ->
-                            val seri = response.getText("seri")?.trim() ?: ""
-                            val pin = response.getText("pin")?.trim() ?: ""
-                            cardManager.submit(p.uniqueId, p.name, type, price, seri, pin)
-                        }, 150),
-                        button(comp("dialog.cancel"), null, 150)
-                    )
-                )
-        }
-        player.showDialog(dialog)
-    }
-
-    // ---------- Luồng nạp bank ----------
-
-    fun openBankAmount(player: Player) {
-        val extraRate = config.currentExtraRate()
-        val buttons = config.amountsGui.map { amount ->
-            val point = PointCalculator.bankPoint(amount, config.bankRate, extraRate)
-            val label = legacy.deserialize(UiFont.apply(
-                "§e${FormatUtils.formatVnd(amount)} §f(§a+$point ${config.pointUnit}§f)"
-            ))
-            button(label, click { _, p -> bankManager.create(p, amount) })
-        } + button(comp("dialog.custom-amount"), click { _, p -> openBankCustom(p) })
-        player.showDialog(multiActionDialog(comp("dialog.bank-title"), buttons, columns = 2,
-            body = comp("dialog.bank-hint"), back = ::openDonate))
-    }
-
-    fun openBankCustom(player: Player) {
-        val dialog = Dialog.create { factory ->
-            factory.empty()
-                .base(
-                    DialogBase.builder(comp("dialog.bank-custom-title"))
-                        .canCloseWithEscape(true)
-                        .body(
-                            listOf(
-                                DialogBody.plainMessage(comp("dialog.bank-custom-hint")),
-                                DialogBody.plainMessage(spacer()),
-                                DialogBody.plainMessage(spacer())
-                            )
-                        )
-                        .inputs(
-                            listOf(
-                                DialogInput.text("amount", comp("dialog.amount-label"))
-                                    .width(300).maxLength(9).build()
-                            )
-                        )
-                        .build()
-                )
-                .type(
-                    DialogType.confirmation(
-                        button(comp("dialog.confirm"), click { response, p ->
-                            val raw = response.getText("amount")?.trim() ?: ""
-                            val amount = raw.replace(".", "").replace(",", "").toLongOrNull()
-                            if (amount == null) {
-                                language.send(p, "bank.usage")
-                            } else {
-                                bankManager.create(p, amount)
-                            }
-                        }, 150),
-                        button(comp("dialog.cancel"), null, 150)
-                    )
-                )
-        }
-        player.showDialog(dialog)
     }
 }

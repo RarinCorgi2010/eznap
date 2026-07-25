@@ -1,14 +1,20 @@
 # EzPay Discord Bot — chỉ dùng bot token, không cần webhook/API/HMAC.
+#
+# BẮT BUỘC: enabled: true + bot.token thật (hoặc biến môi trường EZPAY_DISCORD_TOKEN)
+# Sau khi sửa Discord, cần RESTART server (reload không khởi động lại bot).
+
 enabled: false
 
 bot:
-  # Khuyến nghị đặt token trong biến môi trường EZPAY_DISCORD_TOKEN.
+  # Token từ Discord Developer Portal → Bot → Reset Token
+  # Có thể dùng: '${EZPAY_DISCORD_TOKEN}' hoặc để token trực tiếp trong dấu nháy
   token: '${EZPAY_DISCORD_TOKEN}'
-  # Có thể để trống nếu bot chỉ tham gia đúng một Discord server.
+  # Copy Server ID (bật Developer Mode). Bắt buộc nếu bot ở nhiều server.
   guild-id: ''
 
 notifications:
   enabled: true
+  # Copy Channel ID — bot cần quyền View Channel + Send Messages
   channel-id: ''
 
 commands:

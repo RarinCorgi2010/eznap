@@ -10,7 +10,7 @@ EzPay là plugin thanh toán cho Minecraft, hỗ trợ nạp thẻ, chuyển kho
 - QR VietQR bằng map, hologram, cả hai hoặc text.
 - Gift nạp thẻ/ngân hàng cho người chơi khác.
 - Gift chuyển point trong Minecraft.
-- PlayerPoints hoặc Vault Economy.
+- PlayerPoints hoặc CoinsEngine (nhiều loại tiền tệ).
 - Phần thưởng console, milestone, leaderboard, lịch sử và PlaceholderAPI.
 - Giao diện Dialog, inventory, Anvil/chat và Floodgate Bedrock.
 - Embedded Discord bot token-only với:
@@ -24,7 +24,7 @@ EzPay là plugin thanh toán cho Minecraft, hỗ trợ nạp thẻ, chuyển kho
 
 - Java 21 trở lên.
 - Paper hoặc Purpur 1.20+; Folia được hỗ trợ.
-- PlayerPoints hoặc Vault nếu muốn cộng tiền qua hook tương ứng.
+- PlayerPoints hoặc CoinsEngine nếu muốn cộng tiền qua hook tương ứng.
 - PlaceholderAPI là tùy chọn.
 - Floodgate là tùy chọn cho Bedrock Forms.
 - Với thanh toán ngân hàng cần tài khoản/provider hợp lệ.
@@ -47,39 +47,40 @@ Không chỉnh sửa file trong JAR. Mọi tùy chỉnh đặt trong thư mục 
 
 ```yaml
 economy:
-  type: PLAYERPOINTS
+  type: COINSENGINE
+  currency: coins
 ```
 
 Giá trị hỗ trợ:
 
+- `COINSENGINE`: cần CoinsEngine (hoặc ExcellentEconomy); `currency` = ID trong `currencies/`.
 - `PLAYERPOINTS`: cần plugin PlayerPoints.
-- `VAULT`: cần Vault và một plugin economy tương thích.
 
 ## Cấu hình database
 
-### H2 — mặc định
+### SQLite (file local) — mặc định
 
-H2 phù hợp cho server nhỏ hoặc test:
+Không cần cài thêm, phù hợp server nhỏ/test:
 
 ```yaml
 database:
-  engine: h2
-  h2:
-    file: ezpay
+  type: sqlite
+  file: ezpay
 ```
 
 ### MySQL/MariaDB — khuyến nghị production
 
 ```yaml
 database:
-  engine: mysql
+  type: mysql
   mysql:
-    host: 127.0.0.1
+    host: localhost
     port: 3306
-    user: '${EZPAY_DB_USER}'
-    password: '${EZPAY_DB_PASSWORD}'
     database: ezpay
-    pool-size: 8
+    user: ezpay
+    password: 'MAT_KHAU'
+    max-pool: 15
+    use-ssl: false
 ```
 
 Tạo database/user riêng cho EzPay, không dùng tài khoản `root`. Ví dụ:
@@ -244,7 +245,7 @@ Quy trình nâng cấp:
 
 Kiểm tra lỗi đầu tiên trong console, không chỉ stack trace của command. Các nguyên nhân thường gặp:
 
-- thiếu dependency PlayerPoints/Vault;
+- thiếu dependency PlayerPoints/CoinsEngine;
 - database không kết nối được;
 - provider thiếu API key;
 - Discord token không hợp lệ;

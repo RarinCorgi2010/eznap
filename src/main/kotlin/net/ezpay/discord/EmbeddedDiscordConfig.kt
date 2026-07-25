@@ -8,7 +8,11 @@ class EmbeddedDiscordConfig(private val plugin: JavaPlugin) {
     var enabled = false; private set
     var token = ""; private set
     var guildId = ""; private set
+    var notificationsEnabled = false; private set
     var notificationChannelId = ""; private set
+    var commandBank = true; private set
+    var commandCard = true; private set
+    var commandGift = true; private set
     var debug = false; private set
 
     fun load() {
@@ -32,25 +36,65 @@ class EmbeddedDiscordConfig(private val plugin: JavaPlugin) {
             config.save(file)
         }
         enabled = config.getBoolean("enabled", false)
-        token = resolve(config.getString("bot.token", "") ?: "")
+        token = normalizeToken(resolveSecret(config.getString("bot.token", "") ?: "", "EZPAY_DISCORD_TOKEN"))
         guildId = config.getString("bot.guild-id", "")?.trim().orEmpty()
+            .takeIf { it.isNotBlank() && !isPlaceholder(it) }.orEmpty()
+        notificationsEnabled = config.getBoolean("notifications.enabled", true)
         notificationChannelId = config.getString("notifications.channel-id", "")?.trim().orEmpty()
+            .takeIf { it.isNotBlank() && !isPlaceholder(it) }.orEmpty()
+        commandBank = config.getBoolean("commands.bank", true)
+        commandCard = config.getBoolean("commands.card", true)
+        commandGift = config.getBoolean("commands.gift", true)
         debug = config.getBoolean("debug", false)
     }
 
     fun validationError(): String? = when {
         !enabled -> null
-        token.isBlank() -> "Thiếu bot.token hoặc biến môi trường EZPAY_DISCORD_TOKEN"
-        token.startsWith("\${") -> "bot.token đang dùng biến môi trường nhưng biến chưa tồn tại; dùng EZPAY_DISCORD_TOKEN hoặc đặt token trực tiếp trong dấu nháy"
-        guildId.isNotBlank() && !guildId.matches(Regex("[0-9]{15,24}")) -> "bot.guild-id không hợp lệ"
+        token.isBlank() || isPlaceholder(token) ->
+            "Thiếu bot.token hợp lệ — đặt token thật hoặc biến môi trường EZPAY_DISCORD_TOKEN"
+        token.startsWith("\${") ->
+            "bot.token đang dùng biến môi trường nhưng biến chưa tồn tại"
+        guildId.isNotBlank() && !guildId.matches(SNOWFLAKE) ->
+            "bot.guild-id không hợp lệ (cần ID số 15–24 chữ số, bật Developer Mode → Copy Server ID)"
+        notificationsEnabled && notificationChannelId.isNotBlank() && !notificationChannelId.matches(SNOWFLAKE) ->
+            "notifications.channel-id không hợp lệ"
+        !commandBank && !commandCard && !commandGift ->
+            "Cần bật ít nhất một lệnh trong commands (bank/card/gift)"
         else -> null
     }
 
-    private fun resolve(value: String): String {
-        val trimmed = value.trim()
-        val match = Regex("""^\$\{([A-Za-z_][A-Za-z0-9_]*)}$""").matchEntire(trimmed)
-        return if (match != null) {
-            System.getenv(match.groupValues[1]).orEmpty().trim().ifBlank { trimmed }
-        } else trimmed
+    private fun resolveSecret(value: String, envName: String): String {
+        val trimmed = value.trim().removeSurrounding("'").removeSurrounding("\"")
+        if (trimmed.startsWith("\${") && trimmed.endsWith("}")) {
+            val key = trimmed.substring(2, trimmed.length - 1)
+            return System.getenv(key)?.takeIf { it.isNotBlank() }
+                ?: System.getProperty(key)?.takeIf { it.isNotBlank() }
+                ?: ""
+        }
+        if (isPlaceholder(trimmed)) {
+            return System.getenv(envName)?.takeIf { it.isNotBlank() }
+                ?: System.getProperty(envName)?.takeIf { it.isNotBlank() }
+                ?: trimmed
+        }
+        return System.getenv(envName)?.takeIf { it.isNotBlank() } ?: trimmed
+    }
+
+    private fun normalizeToken(raw: String): String =
+        raw.trim().removePrefix("Bot ").trim()
+
+    private fun isPlaceholder(value: String): Boolean {
+        val v = value.trim()
+        if (v.isEmpty()) return true
+        if (v.startsWith("\${") && v.endsWith("}")) return true
+        val upper = v.uppercase()
+        return upper.startsWith("YOUR_") ||
+            upper.startsWith("TOKEN_") ||
+            upper.startsWith("ID_") ||
+            upper == "CHANGE_ME" ||
+            upper == "PASTE_TOKEN_HERE"
+    }
+
+    companion object {
+        private val SNOWFLAKE = Regex("[0-9]{15,24}")
     }
 }

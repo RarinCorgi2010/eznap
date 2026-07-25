@@ -3,7 +3,9 @@ package net.ezpay.discord
 import net.dv8tion.jda.api.EmbedBuilder
 import net.dv8tion.jda.api.JDA
 import net.dv8tion.jda.api.JDABuilder
+import net.dv8tion.jda.api.entities.Activity
 import net.dv8tion.jda.api.entities.MessageEmbed
+import net.dv8tion.jda.api.entities.channel.middleman.MessageChannel
 import net.dv8tion.jda.api.events.interaction.ModalInteractionEvent
 import net.dv8tion.jda.api.events.interaction.command.SlashCommandInteractionEvent
 import net.dv8tion.jda.api.events.interaction.component.ButtonInteractionEvent
@@ -11,17 +13,18 @@ import net.dv8tion.jda.api.events.interaction.component.StringSelectInteractionE
 import net.dv8tion.jda.api.hooks.ListenerAdapter
 import net.dv8tion.jda.api.interactions.commands.OptionType
 import net.dv8tion.jda.api.interactions.commands.build.Commands
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData
 import net.dv8tion.jda.api.interactions.components.ActionRow
 import net.dv8tion.jda.api.interactions.components.buttons.Button
+import net.dv8tion.jda.api.interactions.components.selections.SelectOption
 import net.dv8tion.jda.api.interactions.components.selections.StringSelectMenu
-import net.dv8tion.jda.api.interactions.modals.Modal
-import net.dv8tion.jda.api.interactions.modals.ModalMapping
 import net.dv8tion.jda.api.interactions.components.text.TextInput
 import net.dv8tion.jda.api.interactions.components.text.TextInputStyle
+import net.dv8tion.jda.api.interactions.modals.Modal
+import net.dv8tion.jda.api.utils.MemberCachePolicy
 import net.ezpay.bank.BankManager
 import net.ezpay.card.CardManager
 import net.ezpay.card.CardType
-import net.ezpay.card.PointCalculator
 import net.ezpay.config.MainConfig
 import net.ezpay.database.BankLogDAO
 import net.ezpay.database.CardLogDAO
@@ -31,6 +34,8 @@ import org.bukkit.plugin.java.JavaPlugin
 import java.awt.Color
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+data class PlayerIdentity(val uuid: UUID, val name: String)
 
 class EmbeddedDiscordBot(
     private val plugin: JavaPlugin,
@@ -58,17 +63,25 @@ class EmbeddedDiscordBot(
     @Volatile private var activeGuildId: String? = null
 
     fun start() {
-        if (!discordConfig.enabled) return
+        if (!discordConfig.enabled) {
+            plugin.logger.info("Discord bot tắt (discord.yml → enabled: false).")
+            return
+        }
         discordConfig.validationError()?.let {
             plugin.logger.severe("Discord không khởi động: $it")
             return
         }
+        val previousCl = Thread.currentThread().contextClassLoader
         try {
+            // Paper async thread: JDA/OkHttp cần classloader của plugin (đặc biệt khi shadow relocate)
+            Thread.currentThread().contextClassLoader = plugin.javaClass.classLoader
             cleanupTask = SchedulerUtils.runAsyncRepeat(20L * 60L, 20L * 60L) {
                 val cutoff = System.currentTimeMillis() - SESSION_TTL_MILLIS
                 sessions.entries.removeIf { it.value.createdAtMillis < cutoff }
             }
             jda = JDABuilder.createLight(discordConfig.token)
+                .setMemberCachePolicy(MemberCachePolicy.NONE)
+                .setActivity(Activity.watching("EzPay"))
                 .addEventListeners(this)
                 .build()
             jda!!.awaitReady()
@@ -78,26 +91,47 @@ class EmbeddedDiscordBot(
                 jda!!.guilds.singleOrNull()
             }
             if (guild == null) {
-                val reason = if (discordConfig.guildId.isBlank() && jda!!.guilds.size > 1)
-                    "Bot đang ở nhiều Discord server; hãy điền bot.guild-id."
-                else "Không tìm thấy Discord server đã cấu hình."
+                val reason = when {
+                    discordConfig.guildId.isNotBlank() ->
+                        "Không tìm thấy guild ${discordConfig.guildId}. Kiểm tra bot đã vào server và guild-id đúng."
+                    jda!!.guilds.isEmpty() ->
+                        "Bot chưa ở Discord server nào — mời bot với scope bot + applications.commands."
+                    else ->
+                        "Bot đang ở ${jda!!.guilds.size} server; hãy điền bot.guild-id."
+                }
                 plugin.logger.severe(reason)
                 stop()
                 return
             }
             activeGuildId = guild.id
-            guild.updateCommands().addCommands(
-                Commands.slash("bank", "Tạo QR chuyển khoản nạp cho tài khoản Minecraft")
-                    .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true),
-                Commands.slash("napthe", "Nạp thẻ cào cho tài khoản Minecraft")
-                    .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true),
-                Commands.slash("gift", "Nạp thẻ hoặc chuyển khoản tặng người chơi khác")
-                    .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận quà", true)
-            ).complete()
-            plugin.logger.info("Discord bot đã kết nối: ${jda!!.selfUser.name}; commands: /bank, /napthe, /gift")
+            val cmds = buildCommands()
+            if (cmds.isEmpty()) {
+                plugin.logger.severe("Discord: không có lệnh nào được bật trong commands.*")
+                stop()
+                return
+            }
+            guild.updateCommands().addCommands(cmds).complete()
+            if (discordConfig.notificationsEnabled && discordConfig.notificationChannelId.isNotBlank()) {
+                val ch = jda!!.getChannelById(MessageChannel::class.java, discordConfig.notificationChannelId)
+                if (ch == null) {
+                    plugin.logger.warning(
+                        "Discord notifications.channel-id=${discordConfig.notificationChannelId} " +
+                            "không tìm thấy — bot cần quyền View Channel + Send Messages."
+                    )
+                } else if (discordConfig.debug) {
+                    plugin.logger.info("Discord notifications → #${ch.name}")
+                }
+            }
+            plugin.logger.info(
+                "Discord bot đã kết nối: ${jda!!.selfUser.name} @ ${guild.name}; " +
+                    "lệnh: ${cmds.joinToString { "/${it.name}" }}"
+            )
         } catch (e: Exception) {
             plugin.logger.severe("Discord bot khởi động thất bại: ${safeError(e)}")
+            if (discordConfig.debug) e.printStackTrace()
             stop()
+        } finally {
+            Thread.currentThread().contextClassLoader = previousCl
         }
     }
 
@@ -105,12 +139,54 @@ class EmbeddedDiscordBot(
         cleanupTask?.cancel()
         cleanupTask = null
         sessions.clear()
-        jda?.shutdownNow()
+        try { jda?.shutdownNow() } catch (_: Exception) {}
         jda = null
         activeGuildId = null
-        sessions.clear()
     }
 
+    /** Gửi thông báo nạp thành công vào kênh cấu hình (nếu bật). */
+    fun announceSuccess(
+        kind: String, playerName: String, amountLabel: String,
+        point: Int, source: String, payerDiscordId: String? = null
+    ) {
+        if (!discordConfig.enabled || !discordConfig.notificationsEnabled) return
+        val channelId = discordConfig.notificationChannelId
+        if (channelId.isBlank()) return
+        val api = jda ?: return
+        val embed = EmbedBuilder().setColor(SUCCESS)
+            .setTitle("✅ Nạp thành công")
+            .addField("Loại", kind, true)
+            .addField("Tài khoản", playerName, true)
+            .addField("Số tiền", amountLabel, true)
+            .addField("Point", "$point ${mainConfig.pointUnit}", true)
+            .addField("Nguồn", source, true)
+            .apply {
+                if (!payerDiscordId.isNullOrBlank()) addField("Discord", "<@$payerDiscordId>", true)
+            }
+            .setFooter("EzPay")
+            .build()
+        api.getChannelById(MessageChannel::class.java, channelId)
+            ?.sendMessageEmbeds(embed)
+            ?.queue(
+                null,
+                { err -> plugin.logger.warning("Discord notify thất bại: ${err.message}") }
+            )
+    }
+
+    private fun buildCommands(): List<SlashCommandData> = buildList {
+        if (discordConfig.commandBank) add(
+            Commands.slash("bank", "Tạo QR chuyển khoản nạp cho tài khoản Minecraft")
+                .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true)
+        )
+        if (discordConfig.commandCard) add(
+            Commands.slash("napthe", "Nạp thẻ cào cho tài khoản Minecraft")
+                .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true)
+        )
+        if (discordConfig.commandGift) add(
+            Commands.slash("gift", "Nạp thẻ hoặc chuyển khoản tặng người chơi khác")
+                .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận quà", true)
+        )
+    }
 
     override fun onSlashCommandInteraction(event: SlashCommandInteractionEvent) {
         if (event.guild?.id != activeGuildId) {
@@ -124,12 +200,21 @@ class EmbeddedDiscordBot(
             return
         }
         event.deferReply(true).queue()
-        val beneficiary = resolvePlayer(input)
+        val beneficiary = try {
+            resolvePlayer(input)
+        } catch (e: Exception) {
+            plugin.logger.warning("Discord /${event.name} resolve '$input': ${e.message}")
+            null
+        }
         if (beneficiary == null) {
-            event.hook.editOriginal("Không tìm thấy người chơi `$input` (người chơi phải từng vào server).").queue()
+            event.hook.editOriginal(
+                "Không tìm thấy người chơi `$input`.\n" +
+                    "Người chơi phải **đã từng vào Minecraft server ít nhất một lần** " +
+                    "(tránh nạp nhầm khi gõ sai tên). Kiểm tra lại chính tả."
+            ).queue()
             return
         }
-        val sessionId = UUID.randomUUID().toString().take(12)
+        val sessionId = UUID.randomUUID().toString().replace("-", "").take(12)
         when (event.name) {
             "bank" -> {
                 sessions[sessionId] = Session(event.user.id, beneficiary, gift = false)
@@ -291,12 +376,12 @@ class EmbeddedDiscordBot(
         val types = CardType.entries.filter { it in mainConfig.enabledCardTypes }
         val typeMenu = StringSelectMenu.create("ez:card_type:$sessionId")
             .setPlaceholder(session.cardType?.display ?: "Chọn loại thẻ")
-            .addOptions(types.map { net.dv8tion.jda.api.interactions.components.selections.SelectOption.of(it.display, it.name) })
+            .addOptions(types.map { SelectOption.of(it.display, it.name) })
             .build()
         val priceMenu = StringSelectMenu.create("ez:card_price:$sessionId")
             .setPlaceholder(session.price?.let { FormatUtils.formatVnd(it.toLong()) } ?: "Chọn mệnh giá")
             .addOptions(mainConfig.donateAmounts.keys.sorted().map {
-                net.dv8tion.jda.api.interactions.components.selections.SelectOption.of(FormatUtils.formatVnd(it.toLong()), it.toString())
+                SelectOption.of(FormatUtils.formatVnd(it.toLong()), it.toString())
             }).build()
         return listOf(ActionRow.of(typeMenu), ActionRow.of(priceMenu), ActionRow.of(
             Button.success("ez:card_continue:$sessionId", "Tiếp tục")
@@ -313,7 +398,7 @@ class EmbeddedDiscordBot(
     private fun bankAmountRows(sessionId: String): List<ActionRow> {
         val menu = StringSelectMenu.create("ez:bank_amount:$sessionId").setPlaceholder("Chọn số tiền")
             .addOptions(mainConfig.amountsGui.map {
-                net.dv8tion.jda.api.interactions.components.selections.SelectOption.of(FormatUtils.formatVnd(it), it.toString())
+                SelectOption.of(FormatUtils.formatVnd(it), it.toString())
             }).build()
         return listOf(ActionRow.of(menu), ActionRow.of(
             Button.secondary("ez:bank_custom:$sessionId", "Số tiền khác")
@@ -357,5 +442,6 @@ class EmbeddedDiscordBot(
         private const val SESSION_TTL_MILLIS = 15L * 60L * 1000L
         private val INFO = Color(245, 185, 66)
         private val GIFT = Color(157, 78, 221)
+        private val SUCCESS = Color(87, 242, 135)
     }
 }
