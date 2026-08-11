@@ -17,6 +17,8 @@ class MainConfig(private val plugin: JavaPlugin) {
     lateinit var server: String; private set
     lateinit var pointUnit: String; private set
     lateinit var economyType: String; private set
+    /** ID currency CoinsEngine (economy.currency). */
+    lateinit var economyCurrency: String; private set
 
     // Card
     var cardEnabled = true; private set
@@ -71,7 +73,7 @@ class MainConfig(private val plugin: JavaPlugin) {
     var donateMenuEnabled = true; private set
     var donateMenuCommands: List<String> = listOf("donate", "quyengop"); private set
 
-    // Database
+    // Database — type: sqlite | mysql (sqlite = file local)
     lateinit var dbEngine: String; private set
     lateinit var h2File: String; private set
     lateinit var mysqlHost: String; private set
@@ -79,7 +81,8 @@ class MainConfig(private val plugin: JavaPlugin) {
     lateinit var mysqlUser: String; private set
     lateinit var mysqlPassword: String; private set
     lateinit var mysqlDatabase: String; private set
-    var mysqlPoolSize = 8; private set
+    var mysqlPoolSize = 15; private set
+    var mysqlUseSsl = false; private set
 
     fun load() {
         plugin.saveDefaultConfig()
@@ -90,6 +93,7 @@ class MainConfig(private val plugin: JavaPlugin) {
         server = c.getString("server", "server")!!
         pointUnit = c.getString("point-unit", "point")!!
         economyType = c.getString("economy.type", "PLAYERPOINTS")!!.uppercase()
+        economyCurrency = c.getString("economy.currency", "coins")!!.lowercase()
 
         cardEnabled = c.getBoolean("card.enabled", true)
         cardProvider = c.getString("card.provider", "thesieure")!!.lowercase()
@@ -162,25 +166,36 @@ class MainConfig(private val plugin: JavaPlugin) {
             .filter { it.matches(Regex("[a-z0-9_-]{1,32}")) }
             .ifEmpty { listOf("donate", "quyengop") }
 
-        dbEngine = c.getString("database.engine", "h2")!!.lowercase()
-        h2File = c.getString("database.h2.file", "ezpay")!!
+        // type (moi) uu tien; engine (cu) van doc duoc
+        val rawType = (c.getString("database.type") ?: c.getString("database.engine") ?: "sqlite").lowercase()
+        dbEngine = when (rawType) {
+            "sqlite", "h2", "file" -> "sqlite"
+            "mysql", "mariadb" -> "mysql"
+            else -> rawType
+        }
+        h2File = c.getString("database.file")
+            ?: c.getString("database.h2.file", "ezpay")!!
         mysqlHost = c.getString("database.mysql.host", "localhost")!!
         mysqlPort = c.getInt("database.mysql.port", 3306)
-        mysqlUser = resolveSecret(c.getString("database.mysql.user", "ezpay")!!, "EZPAY_DB_USER")
+        mysqlUser = resolveSecret(c.getString("database.mysql.user", "root")!!, "EZPAY_DB_USER")
         mysqlPassword = resolveSecret(c.getString("database.mysql.password", "")!!, "EZPAY_DB_PASSWORD")
         mysqlDatabase = c.getString("database.mysql.database", "ezpay")!!
-        mysqlPoolSize = c.getInt("database.mysql.pool-size", 8)
+        mysqlPoolSize = when {
+            c.contains("database.mysql.max-pool") -> c.getInt("database.mysql.max-pool", 15)
+            else -> c.getInt("database.mysql.pool-size", 15)
+        }
+        mysqlUseSsl = c.getBoolean("database.mysql.use-ssl", false)
 
         validate()
     }
 
     private fun validate() {
-        if (dbEngine !in setOf("h2", "mysql"))
-            throw IllegalArgumentException("database.engine phải là h2 hoặc mysql")
+        if (dbEngine !in setOf("sqlite", "mysql"))
+            throw IllegalArgumentException("database.type phải là sqlite hoặc mysql")
         if (dbEngine == "mysql" && mysqlUser.equals("root", ignoreCase = true))
             plugin.logger.warning("Không nên dùng tài khoản MySQL root cho EzPay; hãy tạo user riêng.")
         if (dbEngine == "mysql" && mysqlPassword.isBlank())
-            throw IllegalArgumentException("Thiếu mật khẩu MySQL; dùng database.mysql.password hoặc EZPAY_DB_PASSWORD")
+            throw IllegalArgumentException("Thiếu mật khẩu MySQL; điền database.mysql.password hoặc env EZPAY_DB_PASSWORD")
         if (cardProvider !in setOf("thesieure", "card2k", "gamebank"))
             plugin.logger.warning("card.provider '$cardProvider' không hợp lệ (thesieure|card2k|gamebank)")
         if (bankProvider !in setOf("sepay", "payos", "web2m"))

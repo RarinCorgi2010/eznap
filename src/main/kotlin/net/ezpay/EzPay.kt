@@ -53,7 +53,9 @@ import net.ezpay.utils.BedrockSupport
 import net.ezpay.utils.DialogSupport
 import net.ezpay.utils.FormatUtils
 import net.ezpay.utils.HttpUtils
+import net.ezpay.utils.MinecraftNames
 import net.ezpay.utils.SchedulerUtils
+import net.ezpay.utils.ServerSoftware
 import org.bukkit.Bukkit
 import org.bukkit.command.Command
 import org.bukkit.command.CommandExecutor
@@ -91,6 +93,7 @@ class EzPay : JavaPlugin(), Listener {
     override fun onEnable() {
         SchedulerUtils.init(this)
         HttpUtils.logger = logger
+        printStartupBanner()
         try {
             mainConfig = MainConfig(this).also { it.load() }
             language = Language(this).also { it.load(mainConfig.prefix) }
@@ -112,7 +115,7 @@ class EzPay : JavaPlugin(), Listener {
         playerDataDAO = PlayerDataDAO(db)
 
         val economy = try {
-            EconomyHook.create(this, mainConfig.economyType, mainConfig.economyCurrency)
+            EconomyHook.create(mainConfig.economyType, mainConfig.economyCurrency)
         } catch (e: Exception) {
             logger.severe("${e.message}"); server.pluginManager.disablePlugin(this); return
         }
@@ -179,15 +182,22 @@ class EzPay : JavaPlugin(), Listener {
         }
 
         lateinit var fallbackGiftMenu: (Player) -> Unit
-        val openCardMenu: (Player) -> Unit = { p -> route(p,
+        val openCardMenu: (Player) -> Unit = { p ->
+            if (!mainConfig.canUseCard(p)) language.send(p, "card.disabled")
+            else route(p,
             bedrockForms?.let { bf -> { pl: Player -> bf.openCardType(pl) } },
             dialogUi?.let { d -> { pl: Player -> d.openCardType(pl) } },
             cardTypeGUI::open) }
-        val openBankMenu: (Player) -> Unit = { p -> route(p,
+        val openBankMenu: (Player) -> Unit = { p ->
+            if (!mainConfig.canUseBank(p)) language.send(p, "bank.disabled")
+            else route(p,
             bedrockForms?.let { bf -> { pl: Player -> bf.openBankAmount(pl) } },
             dialogUi?.let { d -> { pl: Player -> d.openBankAmount(pl) } },
             bankAmountGUI::open) }
-        val openGiftRoot: (Player) -> Unit = { p -> route(p, bedrockForms?.let { it::openGiftHub }, dialogUi?.let { it::openGiftHub }, fallbackGiftMenu) }
+        val openGiftRoot: (Player) -> Unit = { p ->
+            if (!mainConfig.canUseGift(p)) language.send(p, "gift.disabled")
+            else route(p, bedrockForms?.let { it::openGiftHub }, dialogUi?.let { it::openGiftHub }, fallbackGiftMenu)
+        }
         val donateGUI = DonateGUI(mainConfig, menuDonate, guiManager, openCardMenu, openBankMenu, openGiftRoot)
         val openDonateMenu: (Player) -> Unit = { p -> route(p, bedrockForms?.let { it::openDonate }, dialogUi?.let { it::openDonate }, donateGUI::open) }
 
@@ -239,18 +249,31 @@ class EzPay : JavaPlugin(), Listener {
         }
 
         fallbackGiftMenu = { payer ->
-            GiftGUI(
-                guiManager, menuGift,
-                { p -> promptGiftTarget(p) { sender, _, name ->
-                    chatInput.prompt(sender, "input.chat-gift-point") { raw ->
-                        raw.toIntOrNull()?.let { pointTransfer.transfer(sender, name, it) }
-                            ?: language.send(sender, "gift.point-invalid")
-                    }
-                } },
-                { p -> promptGiftTarget(p) { s, u, n -> openGiftMenu(s, u, n) } },
-                { p -> promptGiftTarget(p) { s, u, n -> openGiftMenu(s, u, n) } },
-                openDonateMenu
-            ).open(payer)
+            if (!mainConfig.canUseGift(payer)) {
+                language.send(payer, "gift.disabled")
+            } else {
+                GiftGUI(
+                    mainConfig, guiManager, menuGift,
+                    { p ->
+                        if (!mainConfig.canUseGiftPoint(p)) language.send(p, "gift.point-disabled")
+                        else promptGiftTarget(p) { sender, _, name ->
+                            chatInput.prompt(sender, "input.chat-gift-point") { raw ->
+                                raw.toIntOrNull()?.let { pointTransfer.transfer(sender, name, it) }
+                                    ?: language.send(sender, "gift.point-invalid")
+                            }
+                        }
+                    },
+                    { p ->
+                        if (!mainConfig.canUseGiftCard(p)) language.send(p, "card.disabled")
+                        else promptGiftTarget(p) { s, u, n -> openGiftMenu(s, u, n) }
+                    },
+                    { p ->
+                        if (!mainConfig.canUseGiftBank(p)) language.send(p, "bank.disabled")
+                        else promptGiftTarget(p) { s, u, n -> openGiftMenu(s, u, n) }
+                    },
+                    openDonateMenu
+                ).open(payer)
+            }
         }
 
         registerCommand("napthe", NapCmd(mainConfig, language, openCardMenu, cardManager))
@@ -294,7 +317,41 @@ class EzPay : JavaPlugin(), Listener {
         }
 
         server.pluginManager.registerEvents(this, this)
-        logger.info("v${description.version} đã bật. Card: ${mainConfig.cardProvider}, Bank: ${mainConfig.bankProvider} (${mainConfig.bankMode})")
+        logger.info(
+            "v${description.version} đã bật trên ${ServerSoftware.displayName}" +
+                (if (ServerSoftware.allowsUnicodeNames) " (Unicode username OK)" else "") +
+                ". Card: ${mainConfig.cardProvider}, Bank: ${mainConfig.bankProvider} (${mainConfig.bankMode})"
+        )
+        if (ServerSoftware.kind == ServerSoftware.Kind.BUKKIT ||
+            ServerSoftware.kind == ServerSoftware.Kind.SPIGOT
+        ) {
+            logger.info("Đang dùng Bukkit/Spigot: Dialog API và Folia scheduler sẽ tự tắt; GUI/chat fallback vẫn hoạt động.")
+        }
+    }
+
+    /**
+     * Banner console. Tên, version và tác giả luôn được đọc từ plugin.yml để
+     * không phải sửa cứng trong source mỗi khi đổi thông tin phát hành.
+     */
+    private fun printStartupBanner() {
+        val pluginName = description.name
+        val pluginVersion = description.version
+        val authors = description.authors.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: "Unknown"
+        val console = server.consoleSender
+        val lines = listOf(
+            "",
+            "§b  ______     §3____             ",
+            "§b |  ____|   §3|  _ \\ __ _ _   _ ",
+            "§b | |__   §f___§3| |_) / _` | | | |",
+            "§b |  __| §f|_  /§3  __/ (_| | |_| |",
+            "§b | |____ §f/ /§3| |   \\__, |\\__, |",
+            "§b |______§f/___§3|_|   |___/ |___/ ",
+            "",
+            "§f $pluginName §7v$pluginVersion  §8|  §eSupports Bukkit, Paper, Purpur, Leaf & Folia",
+            "§7 Author: §f$authors  §8|  §aStarting...",
+            ""
+        )
+        lines.forEach(console::sendMessage)
     }
 
     override fun onDisable() {
@@ -371,7 +428,7 @@ class EzPay : JavaPlugin(), Listener {
 
     /** Discord/JDA thread → chuyển sang main thread rồi mới resolve player. */
     private fun resolvePlayerForDiscord(name: String): PlayerIdentity? {
-        if (!name.matches(Regex("[A-Za-z0-9_]{1,16}"))) return null
+        if (!MinecraftNames.isValid(name)) return null
         return try {
             SchedulerUtils.callSync {
                 playerDataDAO.resolveByName(name)?.let { PlayerIdentity(it.uuid, it.name) }

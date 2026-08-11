@@ -23,6 +23,7 @@ import org.bukkit.plugin.java.JavaPlugin
 import java.sql.SQLException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class BankManager(
     private val plugin: JavaPlugin,
@@ -43,6 +44,7 @@ class BankManager(
     )
 
     private val checkCooldowns = ConcurrentHashMap<UUID, Long>()
+    private val polling = AtomicBoolean()
 
     /** Gọi khi bank settle thành công (Discord channel notify, v.v.). */
     var onSuccessNotify: ((playerName: String, amountVnd: Long, point: Int, source: String, payerDiscordId: String?) -> Unit)? = null
@@ -114,7 +116,7 @@ class BankManager(
             online?.let { language.send(it, "bank.disabled") }; return
         }
         val amount = (amountRaw / 1000) * 1000
-        if (amount < config.minAmount || amount > config.maxAmount) {
+        if (amount != amountRaw || amount !in config.minAmount..config.maxAmount) {
             online?.let {
                 language.send(it, "bank.invalid-amount",
                     "min" to FormatUtils.formatVnd(config.minAmount),
@@ -187,12 +189,21 @@ class BankManager(
 
     fun manualCheck(player: Player) {
         val now = System.currentTimeMillis()
-        val last = checkCooldowns[player.uniqueId] ?: 0L
-        if (now - last < 10_000) {
-            language.send(player, "bank.check-cooldown", "seconds" to ((10_000 - (now - last)) / 1000 + 1))
+        var allowed = false
+        var remainingMillis = 0L
+        checkCooldowns.compute(player.uniqueId) { _, previous ->
+            if (previous == null || now - previous >= 10_000L) {
+                allowed = true
+                now
+            } else {
+                remainingMillis = 10_000L - (now - previous)
+                previous
+            }
+        }
+        if (!allowed) {
+            language.send(player, "bank.check-cooldown", "seconds" to (remainingMillis / 1000 + 1))
             return
         }
-        checkCooldowns[player.uniqueId] = now
         language.send(player, "bank.checking")
         SchedulerUtils.runAsync { poll() }
     }
@@ -235,6 +246,7 @@ class BankManager(
     }
 
     fun poll() {
+        if (!polling.compareAndSet(false, true)) return
         try {
             val pending = bankLogDAO.getPendingAll(includeExpiredLate = config.acceptLate)
             if (pending.isEmpty()) return
@@ -262,6 +274,8 @@ class BankManager(
             }
         } catch (e: Exception) {
             plugin.logger.warning("Lỗi polling bank: ${e.message}")
+        } finally {
+            polling.set(false)
         }
     }
 
@@ -362,7 +376,10 @@ class BankManager(
     }
 
     fun clearRuntimeState(uuid: UUID? = null) {
-        if (uuid == null) checkCooldowns.clear() else checkCooldowns.remove(uuid)
+        if (uuid == null) {
+            checkCooldowns.clear()
+            polling.set(false)
+        } else checkCooldowns.remove(uuid)
     }
 
     private fun matchesContent(incoming: String, expected: String) =

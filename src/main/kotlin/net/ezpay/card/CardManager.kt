@@ -48,10 +48,16 @@ class CardManager(
 
     fun checkSubmitCooldown(uuid: UUID): Boolean {
         val now = System.currentTimeMillis()
-        val prev = submitCooldowns.putIfAbsent(uuid, now) ?: return true
-        if (now - prev < COOLDOWN_MS) return false
-        submitCooldowns[uuid] = now
-        return true
+        var allowed = false
+        submitCooldowns.compute(uuid) { _, previous ->
+            if (previous == null || now - previous >= COOLDOWN_MS) {
+                allowed = true
+                now
+            } else {
+                previous
+            }
+        }
+        return allowed
     }
 
     fun start() {
@@ -132,7 +138,7 @@ class CardManager(
             SchedulerUtils.runAsync {
                 try { applyChargeResult(logId, beneficiaryUuid, beneficiaryName, type, price, seri, pin, requestId) }
                 catch (e: Exception) {
-                    handleFailed(logId, beneficiaryUuid, beneficiaryName, type, price, "Lỗi provider: ${e.message}")
+                    handleFailed(logId, beneficiaryUuid, beneficiaryName, "Lỗi provider: ${e.message}")
                 }
             }
             SubmissionResult(true, "OK", logId)
@@ -182,7 +188,7 @@ class CardManager(
                 waitingList[logId] = CardWaiting(logId, uuid, playerName, type, price, seri, pin, result.requestId, System.currentTimeMillis())
                 sendTo(notifyUuid, language.msg("card.pending"))
             }
-            is CardResult.Failed -> handleFailed(logId, uuid, playerName, type, price, result.message)
+            is CardResult.Failed -> handleFailed(logId, uuid, playerName, result.message)
         }
     }
 
@@ -197,11 +203,11 @@ class CardManager(
                     }
                     is CardResult.Failed -> {
                         waitingList.remove(w.logId)
-                        handleFailed(w.logId, w.uuid, w.playerName, w.type, w.price, result.message)
+                        handleFailed(w.logId, w.uuid, w.playerName, result.message)
                     }
                     is CardResult.Pending -> if (now - w.createdAtMillis > MAX_WAIT_MILLIS) {
                         waitingList.remove(w.logId)
-                        handleFailed(w.logId, w.uuid, w.playerName, w.type, w.price, "Quá thời gian chờ xử lý (30 phút)")
+                        handleFailed(w.logId, w.uuid, w.playerName, "Quá thời gian chờ xử lý (30 phút)")
                     }
                 }
             } catch (e: Exception) {
@@ -217,7 +223,7 @@ class CardManager(
         val realPrice = if (realPriceFromApi > 0) realPriceFromApi else declaredPrice
         val wrongPrice = realPrice != declaredPrice
         if (wrongPrice && config.wrongPriceMode == "reject") {
-            handleFailed(logId, uuid, playerName, type, declaredPrice,
+            handleFailed(logId, uuid, playerName,
                 "Sai mệnh giá (thẻ ${FormatUtils.formatVnd(realPrice.toLong())})")
             return
         }
@@ -296,7 +302,7 @@ class CardManager(
         }
     }
 
-    private fun handleFailed(logId: Long, uuid: UUID, playerName: String, type: CardType, price: Int, message: String) {
+    private fun handleFailed(logId: Long, uuid: UUID, playerName: String, message: String) {
         try { cardLogDAO.updateResultStandalone(logId, "FAILED", 0, 0, message) }
         catch (e: Exception) { plugin.logger.severe("Không update được log thẻ #$logId: ${e.message}") }
         sendTo(uuid, language.msg("card.failed", "reason" to message))

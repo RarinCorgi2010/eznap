@@ -93,6 +93,23 @@ class AdminCmd(
                         "player" to stored.name, "amount" to FormatUtils.formatVnd(amount)))
                 }
             }
+            "setdonate" -> {
+                val amount = args.getOrNull(2)?.replace(".", "")?.replace(",", "")?.toLongOrNull()
+                if (amount == null || amount < 0) { language.send(sender, "admin.usage-setdonate"); return true }
+                val stored = resolve(sender, args.getOrNull(1)) ?: return true
+                asyncReply(sender) {
+                    val old = playerDataDAO.getTotals(stored.uuid)
+                    playerDataDAO.setTotalDonate(stored.uuid, stored.name, amount)
+                    leaderBoard.refreshNow()
+                    Bukkit.getLogger().info(
+                        "[EzPay] Admin ${sender.name} setdonate ${stored.name}: ${old.total} → $amount"
+                    )
+                    listOf(language.msg("admin.setdonate-success",
+                        "player" to stored.name,
+                        "old" to FormatUtils.formatVnd(old.total),
+                        "amount" to FormatUtils.formatVnd(amount)))
+                }
+            }
             "log" -> {
                 val kind = args.getOrNull(1)?.lowercase()
                 if (kind !in setOf("card", "bank") || args.getOrNull(2) == null) {
@@ -186,12 +203,12 @@ class AdminCmd(
         if (!sender.hasPermission("ezpay.admin")) return emptyList()
         val online = { Bukkit.getOnlinePlayers().map { it.name }.filter { it.startsWith(args.last(), true) } }
         return when (args.size) {
-            1 -> listOf("reload", "give", "adddonate", "log", "check", "nap", "milestone", "khuyenmai", "stats")
+            1 -> listOf("reload", "give", "adddonate", "setdonate", "log", "check", "nap", "milestone", "khuyenmai", "stats")
                 .filter { it.startsWith(args[0].lowercase()) }
             2 -> when (args[0].lowercase()) {
                 "log" -> listOf("card", "bank").filter { it.startsWith(args[1].lowercase()) }
                 "milestone" -> listOf("reset").filter { it.startsWith(args[1].lowercase()) }
-                "give", "adddonate", "nap" -> online()
+                "give", "adddonate", "setdonate", "nap" -> online()
                 else -> emptyList()
             }
             3 -> if (args[0].lowercase() in setOf("log", "milestone")) online() else emptyList()

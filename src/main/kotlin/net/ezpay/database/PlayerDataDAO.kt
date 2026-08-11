@@ -156,6 +156,42 @@ class PlayerDataDAO(private val db: DatabaseManager) {
         }
     }
 
+    /**
+     * Gán tuyệt đối tổng tiền đã nạp (top tổng = total_card + total_bank).
+     * Đặt toàn bộ vào total_bank, total_card = 0; giữ total_point.
+     * Không ghi donate_history (không ảnh hưởng top ngày/tuần/tháng).
+     */
+    fun setTotalDonate(uuid: UUID, name: String, amount: Long): PlayerTotals = db.getConnection().use { conn ->
+        val sql = if (db.isMysql) {
+            "INSERT INTO ezpay_players (uuid, player_name, total_card, total_bank, total_point, last_donate) " +
+                "VALUES (?, ?, 0, ?, 0, CURRENT_TIMESTAMP) " +
+                "ON DUPLICATE KEY UPDATE player_name = VALUES(player_name), " +
+                "total_card = 0, total_bank = VALUES(total_bank), last_donate = CURRENT_TIMESTAMP"
+        } else {
+            "MERGE INTO ezpay_players (uuid, player_name, total_card, total_bank, total_point, last_donate) " +
+                "KEY (uuid) VALUES (?, ?, 0, ?, " +
+                "COALESCE((SELECT total_point FROM ezpay_players WHERE uuid = ?), 0), CURRENT_TIMESTAMP)"
+        }
+        conn.prepareStatement(sql).use { ps ->
+            if (db.isMysql) {
+                ps.setString(1, uuid.toString())
+                ps.setString(2, name)
+                ps.setLong(3, amount)
+            } else {
+                ps.setString(1, uuid.toString())
+                ps.setString(2, name)
+                ps.setLong(3, amount)
+                ps.setString(4, uuid.toString())
+            }
+            ps.executeUpdate()
+        }
+        val totalPoint = conn.prepareStatement("SELECT total_point FROM ezpay_players WHERE uuid = ?").use { ps ->
+            ps.setString(1, uuid.toString())
+            ps.executeQuery().use { rs -> if (rs.next()) rs.getLong(1) else 0L }
+        }
+        PlayerTotals(0, amount, totalPoint)
+    }
+
     /** period: "day" | "week" | "month" | "total" */
     fun getTopDonators(period: String, limit: Int): List<TopEntry> = db.getConnection().use { conn ->
         if (period == "total") {

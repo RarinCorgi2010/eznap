@@ -13,8 +13,6 @@ enum class CardType(val display: String) {
     }
 }
 
-data class CardPrice(val price: Int, val basePoint: Int, val commands: List<String>)
-
 data class Card(
     val type: CardType, val price: Int, val seri: String, val pin: String,
     val requestId: String, val logId: Long

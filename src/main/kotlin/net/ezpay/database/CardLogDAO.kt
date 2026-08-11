@@ -121,13 +121,12 @@ class CardLogDAO(private val db: DatabaseManager) {
         }
     }
 
-    fun countToday() = statsSince("1 ngày")
-
     fun statsSince(period: String): Pair<Int, Long> {
         val days = when (period) { "1 ngày" -> 1; "7 ngày" -> 7; "30 ngày" -> 30; else -> null }
         val condition = days?.let { db.dateSince("created_at", it) } ?: "1=1"
         return db.query(
-            "SELECT COUNT(*), COALESCE(SUM(card_price), 0) FROM ezpay_card_logs WHERE status = 'SUCCESS' AND $condition"
+            "SELECT COUNT(*), COALESCE(SUM(CASE WHEN status = 'WRONG_PRICE' THEN real_price ELSE card_price END), 0) " +
+                "FROM ezpay_card_logs WHERE status IN ('SUCCESS', 'WRONG_PRICE') AND $condition"
         ) { getInt(1) to getLong(2) } ?: (0 to 0L)
     }
 

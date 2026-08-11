@@ -10,9 +10,10 @@ general:
   player-only: '&cLệnh này chỉ dùng được trong game.'
   no-permission: '&cBạn không có quyền sử dụng lệnh này.'
   player-not-found: '&cKhông tìm thấy người chơi &f{player}&c.'
+  features-disabled: '&cCác chức năng nạp đang tạm đóng. Liên hệ admin nếu cần hỗ trợ.'
 
 card:
-  disabled: '&cHệ thống nạp thẻ đang tạm đóng.'
+  disabled: '&cHệ thống nạp thẻ đang tạm đóng. &7(Chỉ OP/admin được dùng)'
   type-disabled: '&cLoại thẻ này đang bảo trì hoặc không được hỗ trợ.'
   invalid-price: '&cMệnh giá không hợp lệ.'
   invalid-format: '&cSeri/PIN chỉ gồm chữ và số, tối đa 20 ký tự.'
@@ -31,7 +32,7 @@ card:
   maintenance-lore: '&cđᴀɴɢ ʙảᴏ ᴛʀì'
 
 bank:
-  disabled: '&cHệ thống chuyển khoản đang tạm đóng.'
+  disabled: '&cHệ thống chuyển khoản đang tạm đóng. &7(Chỉ OP/admin được dùng)'
   invalid-amount: '&cSố tiền phải từ &e{min} &cđến &e{max} &7(làm tròn nghìn)&c.'
   already-pending: '&cBạn đang có giao dịch chờ. Dùng &f/bank cancel &cđể hủy hoặc &f/bank check &cđể kiểm tra.'
   gift-usage: '&cDùng: &f/napgift <người nhận> [số tiền] &7(bỏ số tiền để mở menu)'
@@ -80,6 +81,8 @@ bank:
   qr-locked: '&cMap QR gắn với giao dịch của bạn — không thể vứt, cất hay đưa cho người khác.'
 
 gift:
+  disabled: '&cHệ thống gift đang tạm đóng. &7(Chỉ OP/admin được dùng)'
+  point-disabled: '&cChức năng tặng point đang tắt.'
   point-self: '&cBạn không thể chuyển point cho chính mình.'
   point-invalid: '&cSố point phải là số nguyên lớn hơn 0.'
   point-insufficient: '&cBạn không đủ point. Số dư hiện tại: &e{balance}&c.'
@@ -213,6 +216,7 @@ admin:
     - '&e/ezpay reload &8— &7Tải lại config/messages/menu'
     - '&e/ezpay give <player> <point> [lý do] &8— &7Cộng điểm thủ công'
     - '&e/ezpay adddonate <player> <tiền> &8— &7Cộng số donate cũ vào top tổng'
+    - '&e/ezpay setdonate <player> <tiền> &8— &7Gán tuyệt đối tổng tiền đã nạp'
     - '&e/ezpay log card|bank <player> [trang] &8— &7Xem lịch sử giao dịch'
     - '&e/ezpay nap <player> <tiền> &8— &7Giả lập nạp thành công (test)'
     - '&e/ezpay check <request_id> &8— &7Đối soát thẻ với API'
@@ -228,6 +232,8 @@ admin:
   usage-adddonate: '&cDùng: &f/ezpay adddonate <player> <số tiền>'
   adddonate-success: '&aĐã cộng &e{amount} &adonate lịch sử cho &f{player}&a và cập nhật top tổng.'
   adddonate-failed: '&cKhông thể cộng donate lịch sử: &f{error}'
+  usage-setdonate: '&cDùng: &f/ezpay setdonate <player> <số tiền> &7(0 = reset)'
+  setdonate-success: '&aĐã set tổng nạp của &f{player}&a: &7{old} &a→ &e{amount}&a (top tổng).'
   usage-log: '&cDùng: &f/ezpay log <card|bank> <player> [trang]'
   log-header: '&6Lịch sử của &e{player} &6(trang {page}):'
   log-empty: '&7Không có dữ liệu.'

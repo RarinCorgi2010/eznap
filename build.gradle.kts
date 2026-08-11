@@ -5,7 +5,13 @@ plugins {
 }
 
 group = "net.ezpay"
-version = "1.2.0"
+version = "1.3.0"
+
+// Có thể build/test với Paper API mới mà không phải sửa source:
+//   gradlew build -PpaperApiVersion=1.21.11-R0.1-SNAPSHOT
+// Các fork Paper (Purpur, Leaf và Folia) dùng cùng API artifact này.
+val paperApiVersion = providers.gradleProperty("paperApiVersion")
+    .orElse("1.21.11-R0.1-SNAPSHOT")
 
 repositories {
     mavenCentral()
@@ -20,22 +26,25 @@ repositories {
 }
 
 dependencies {
-    // 1.21.8 để có Dialog API (MC 1.21.6+); plugin vẫn chạy trên 1.20.6 vì code dialog chỉ load khi server hỗ trợ
-    compileOnly("io.papermc.paper:paper-api:1.21.8-R0.1-SNAPSHOT")
+    // 1.21.11: khớp Leaf/Paper mới nhất + Dialog API (MC 1.21.6+).
+    // Plugin vẫn chạy Paper/Purpur/Leaf/Folia 1.20+ nhờ DialogSupport lazy-load.
+    compileOnly("io.papermc.paper:paper-api:${paperApiVersion.get()}")
     compileOnly("me.clip:placeholderapi:2.11.6")
     compileOnly("org.black_ixx:playerpoints:3.2.7")
     // Check phiên bản client của player để fallback dialog → GUI cho client cũ
     compileOnly("com.viaversion:viaversion-api:5.0.0")
     // Nhận diện player Bedrock/PE + gửi form native (menu, ô nhập seri/pin)
     compileOnly("org.geysermc.floodgate:api:2.2.4-SNAPSHOT")
+    compileOnly("org.jetbrains.kotlin:kotlin-stdlib:1.9.23")
 
-    implementation("com.zaxxer:HikariCP:5.1.0")
-    implementation("org.slf4j:slf4j-simple:2.0.13")
-    implementation("com.h2database:h2:2.2.224")
-    // 1.10.13-SNAPSHOT hỗ trợ tới Minecraft 26/26.1 (bản cũ 1.9.3 không mở được anvil trên MC 26)
+    // Loaded by Paper's plugin library loader (declared in plugin.yml), not shaded.
+    compileOnly("com.zaxxer:HikariCP:5.1.0")
+    compileOnly("org.slf4j:slf4j-simple:2.0.13")
+    compileOnly("com.h2database:h2:2.2.224")
+    // 1.10.13-SNAPSHOT: Wrapper1_21_R7 cho MC 1.21.11 (Leaf/Paper)
     implementation("net.wesjd:anvilgui:1.10.13-SNAPSHOT")
-    implementation("org.json:json:20240303")
-    implementation("net.dv8tion:JDA:5.2.2") {
+    compileOnly("org.json:json:20240303")
+    compileOnly("net.dv8tion:JDA:5.2.2") {
         exclude(module = "opus-java")
     }
 
@@ -55,19 +64,13 @@ tasks.processResources {
     }
 }
 
+configurations.runtimeClasspath {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+}
+
 tasks.shadowJar {
     mergeServiceFiles()
-    relocate("kotlin", "net.ezpay.libs.kotlin")
-    relocate("com.zaxxer.hikari", "net.ezpay.libs.hikari")
-    relocate("org.slf4j", "net.ezpay.libs.slf4j")
-    relocate("org.h2", "net.ezpay.libs.h2")
     relocate("net.wesjd.anvilgui", "net.ezpay.libs.anvilgui")
-    relocate("org.json", "net.ezpay.libs.json")
-    relocate("net.dv8tion.jda", "net.ezpay.libs.jda")
-    relocate("okhttp3", "net.ezpay.libs.okhttp3")
-    relocate("okio", "net.ezpay.libs.okio")
-    relocate("org.intellij", "net.ezpay.libs.intellij")
-    relocate("org.jetbrains.annotations", "net.ezpay.libs.jbannotations")
     archiveClassifier.set("")
 }
 

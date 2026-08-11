@@ -21,7 +21,8 @@ class DatabaseManager(private val plugin: JavaPlugin, private val config: MainCo
             if (isMysql) {
                 val ssl = if (config.mysqlUseSsl) "useSSL=true&requireSSL=true" else "useSSL=false&allowPublicKeyRetrieval=true"
                 jdbcUrl = "jdbc:mysql://${config.mysqlHost}:${config.mysqlPort}/${config.mysqlDatabase}" +
-                    "?$ssl&characterEncoding=utf8&serverTimezone=UTC&useUnicode=true&tcpKeepAlive=true"
+                    "?$ssl&useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci" +
+                    "&serverTimezone=UTC&tcpKeepAlive=true"
                 username = config.mysqlUser
                 password = config.mysqlPassword
                 maximumPoolSize = config.mysqlPoolSize
@@ -56,7 +57,8 @@ class DatabaseManager(private val plugin: JavaPlugin, private val config: MainCo
             "0002_discord_integration.sql",
             "0003_payer_uuid.sql",
             "0004_security_indexes.sql",
-            "0005_unique_transaction_keys.sql"
+            "0005_unique_transaction_keys.sql",
+            "0006_unicode_player_names.sql"
         )
         getConnection().use { conn ->
             conn.createStatement().use { st ->

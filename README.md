@@ -1,6 +1,6 @@
 # EzPay
 
-EzPay là plugin thanh toán cho Minecraft, hỗ trợ nạp thẻ, chuyển khoản VietQR, gift và tích hợp bot Discord bằng bot token. Plugin được thiết kế cho Paper/Purpur 1.20+ và Folia; các giao diện mới sẽ tự fallback về GUI/chat khi server không hỗ trợ Dialog.
+EzPay là plugin thanh toán cho Minecraft, hỗ trợ nạp thẻ, chuyển khoản VietQR, gift và tích hợp bot Discord bằng bot token. Plugin được thiết kế cho Bukkit/Spigot, Paper, Purpur, Leaf và Folia từ 1.20 trở đi (bao gồm 1.21.6+ và các bản mới hơn); các giao diện mới sẽ tự fallback về GUI/chat khi server không hỗ trợ Dialog.
 
 ## Tính năng
 
@@ -23,13 +23,18 @@ EzPay là plugin thanh toán cho Minecraft, hỗ trợ nạp thẻ, chuyển kho
 ## Yêu cầu
 
 - Java 21 trở lên.
-- Paper hoặc Purpur 1.20+; Folia được hỗ trợ.
+- Bukkit/Spigot, Paper, Purpur hoặc **Leaf** 1.20+ (đã kiểm tra build với Paper API 1.21.11); Folia được hỗ trợ (`folia-supported: true`).
 - PlayerPoints hoặc CoinsEngine nếu muốn cộng tiền qua hook tương ứng.
 - PlaceholderAPI là tùy chọn.
 - Floodgate là tùy chọn cho Bedrock Forms.
 - Với thanh toán ngân hàng cần tài khoản/provider hợp lệ.
 
-Paper/Purpur được khuyến nghị cho production. Nếu chạy Spigot thuần, hãy kiểm tra trước các giao diện phụ thuộc phiên bản và dùng fallback GUI/chat.
+Paper / Purpur / Leaf được khuyến nghị cho production. Leaf kế thừa Paper API nên không cần leaf-api riêng; plugin cũng hỗ trợ tên Unicode mà Leaf cho phép. Nếu chạy Spigot thuần, hãy kiểm tra trước các giao diện phụ thuộc phiên bản và dùng fallback GUI/chat.
+
+Để kiểm tra source với một Paper API mới hơn, truyền version artifact khi build, ví dụ
+`gradlew build -PpaperApiVersion=<minecraft-version>-R0.1-SNAPSHOT`. Không tăng `api-version`
+trong `plugin.yml` nếu vẫn muốn giữ tương thích với server 1.20; Paper/Purpur/Leaf/Folia trong tương lai
+không bị giới hạn bởi giá trị baseline này.
 
 ## Cài đặt
 
@@ -292,11 +297,10 @@ Trước khi deploy, bắt buộc kiểm tra test, migration và log startup tr�
 Khi báo lỗi, gửi:
 
 - phiên bản EzPay;
-- phiên bản Java/Paper/Purpur/Folia;
+- phiên bản Java/Paper/Purpur/Leaf/Folia;
 - provider đang dùng;
 - loại database;
 - log lỗi đầu tiên và các dòng nguyên nhân ngay phía trên;
 - cấu hình đã ẩn secret.
 
 Không gửi bot token, database password, API key, serial hoặc PIN thẻ.
-

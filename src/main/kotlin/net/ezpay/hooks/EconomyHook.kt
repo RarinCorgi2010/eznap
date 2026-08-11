@@ -2,7 +2,6 @@ package net.ezpay.hooks
 
 import org.black_ixx.playerpoints.PlayerPoints
 import org.bukkit.Bukkit
-import org.bukkit.plugin.java.JavaPlugin
 import java.util.UUID
 
 interface EconomyHook {
@@ -12,7 +11,7 @@ interface EconomyHook {
     fun takePoints(uuid: UUID, amount: Int): Boolean
 
     companion object {
-        fun create(plugin: JavaPlugin, type: String, currencyId: String = "coins"): EconomyHook =
+        fun create(type: String, currencyId: String = "coins"): EconomyHook =
             when (type.uppercase()) {
                 "PLAYERPOINTS" -> {
                     if (Bukkit.getPluginManager().getPlugin("PlayerPoints") == null)

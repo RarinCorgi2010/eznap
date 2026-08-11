@@ -18,14 +18,15 @@ class DatabaseManager(private val plugin: JavaPlugin, private val config: MainCo
     fun init() {
         val hikari = HikariConfig().apply {
             poolName = "EzPay-Pool"
-            if (config.dbEngine == "mysql") {
+            if (isMysql) {
+                val ssl = if (config.mysqlUseSsl) "useSSL=true&requireSSL=true" else "useSSL=false&allowPublicKeyRetrieval=true"
                 jdbcUrl = "jdbc:mysql://${config.mysqlHost}:${config.mysqlPort}/${config.mysqlDatabase}" +
-                    "?useSSL=true&requireSSL=true&characterEncoding=utf8&serverTimezone=UTC" +
-                    "&useUnicode=true&tcpKeepAlive=true"
+                    "?$ssl&characterEncoding=utf8&serverTimezone=UTC&useUnicode=true&tcpKeepAlive=true"
                 username = config.mysqlUser
                 password = config.mysqlPassword
                 maximumPoolSize = config.mysqlPoolSize
             } else {
+                // sqlite trong config = file local (H2 MODE=MySQL, khong can cai them)
                 val dbFile = File(plugin.dataFolder, config.h2File).absolutePath
                 jdbcUrl = "jdbc:h2:$dbFile;MODE=MySQL;AUTO_SERVER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE"
                 driverClassName = "org.h2.Driver"
@@ -50,7 +51,13 @@ class DatabaseManager(private val plugin: JavaPlugin, private val config: MainCo
 
     private fun migrate() {
         // Thêm migration mới: bổ sung "000N_ten.sql" vào cuối danh sách (đủ cả h2 lẫn mysql)
-        val migrations = listOf("0001_init.sql", "0002_discord_integration.sql", "0003_payer_uuid.sql", "0004_security_indexes.sql")
+        val migrations = listOf(
+            "0001_init.sql",
+            "0002_discord_integration.sql",
+            "0003_payer_uuid.sql",
+            "0004_security_indexes.sql",
+            "0005_unique_transaction_keys.sql"
+        )
         getConnection().use { conn ->
             conn.createStatement().use { st ->
                 st.executeUpdate(

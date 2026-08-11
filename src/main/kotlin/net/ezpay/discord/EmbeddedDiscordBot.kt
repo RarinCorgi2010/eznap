@@ -29,6 +29,7 @@ import net.ezpay.config.MainConfig
 import net.ezpay.database.BankLogDAO
 import net.ezpay.database.CardLogDAO
 import net.ezpay.utils.FormatUtils
+import net.ezpay.utils.MinecraftNames
 import net.ezpay.utils.SchedulerUtils
 import org.bukkit.plugin.java.JavaPlugin
 import java.awt.Color
@@ -174,15 +175,15 @@ class EmbeddedDiscordBot(
     }
 
     private fun buildCommands(): List<SlashCommandData> = buildList {
-        if (discordConfig.commandBank) add(
+        if (discordConfig.commandBank && mainConfig.bankEnabled) add(
             Commands.slash("bank", "Tạo QR chuyển khoản nạp cho tài khoản Minecraft")
                 .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true)
         )
-        if (discordConfig.commandCard) add(
+        if (discordConfig.commandCard && mainConfig.cardEnabled) add(
             Commands.slash("napthe", "Nạp thẻ cào cho tài khoản Minecraft")
                 .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true)
         )
-        if (discordConfig.commandGift) add(
+        if (discordConfig.commandGift && mainConfig.giftEnabled) add(
             Commands.slash("gift", "Nạp thẻ hoặc chuyển khoản tặng người chơi khác")
                 .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận quà", true)
         )
@@ -194,9 +195,22 @@ class EmbeddedDiscordBot(
             return
         }
         if (event.name !in setOf("bank", "napthe", "gift")) return
+        val featureOk = when (event.name) {
+            "bank" -> mainConfig.bankEnabled
+            "napthe" -> mainConfig.cardEnabled
+            "gift" -> mainConfig.giftEnabled
+            else -> false
+        }
+        if (!featureOk) {
+            event.reply("Chức năng này đang tạm đóng trên server Minecraft.").setEphemeral(true).queue()
+            return
+        }
         val input = event.getOption("ig")?.asString?.trim().orEmpty()
-        if (!input.matches(Regex("[A-Za-z0-9_]{1,16}"))) {
-            event.reply("Tên Minecraft không hợp lệ.").setEphemeral(true).queue()
+        if (!MinecraftNames.isValid(input)) {
+            event.reply(
+                "Tên Minecraft không hợp lệ (1–16 ký tự, không khoảng trắng). " +
+                    "Leaf hỗ trợ tên Unicode (VD tiếng Việt/Trung)."
+            ).setEphemeral(true).queue()
             return
         }
         event.deferReply(true).queue()
