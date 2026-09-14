@@ -5,8 +5,6 @@ api-version: '1.20'
 folia-supported: true
 author: RarinNE
 description: Plugin nap the cao va chuyen khoan ngan hang (VietQR) cho server Viet Nam.
-
-
 softdepend:
   - PlaceholderAPI
   - PlayerPoints
@@ -15,8 +13,6 @@ softdepend:
   - ViaVersion
   - floodgate
 
-# Paper downloads these Maven Central libraries into its plugin classloader.
-# They are intentionally not shaded into EzPay.jar.
 libraries:
   - org.jetbrains.kotlin:kotlin-stdlib:1.9.23
   - com.zaxxer:HikariCP:5.1.0

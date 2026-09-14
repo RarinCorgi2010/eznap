@@ -1,17 +1,17 @@
-# mocnaptong.yml — moc nap TONG vinh vien, KHONG reset.
+# mocnaptong.yml — mốc nạp TỔNG vĩnh viễn, KHÔNG reset.
 
 enabled: true
-name: 'Moc nap tong'
+name: 'Mốc nạp tổng'
 milestones:
   100000:
     commands:
       - 'lp user %PLAYER% parent addtemp vip 7d'
-    message: '&aBan dat moc nap tong 100k — nhan VIP 7 ngay!'
+    message: '&aBạn đạt mốc nạp tổng 100k — nhận VIP 7 ngày!'
   500000:
     commands:
       - 'lp user %PLAYER% parent addtemp vip 30d'
-    message: '&aBan dat moc nap tong 500k — nhan VIP 30 ngay!'
+    message: '&aBạn đạt mốc nạp tổng 500k — nhận VIP 30 ngày!'
   1000000:
     commands:
       - 'lp user %PLAYER% parent add vipplus'
-    message: '&6Ban dat moc nap tong 1 TRIEU — nhan VIP+ vinh vien!'
+    message: '&6Bạn đạt mốc nạp tổng 1 TRIỆU — nhận VIP+ vĩnh viễn!'

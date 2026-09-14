@@ -23,6 +23,7 @@ repositories {
     maven("https://repo.viaversion.com")
     maven("https://repo.opencollab.dev/main/")  // Floodgate/Geyser (hỗ trợ người chơi Bedrock/PE)
     maven("https://jitpack.io")
+    maven("https://repo.nightexpressdev.com/releases")  // ExcellentEconomy API
 }
 
 dependencies {
@@ -31,6 +32,7 @@ dependencies {
     compileOnly("io.papermc.paper:paper-api:${paperApiVersion.get()}")
     compileOnly("me.clip:placeholderapi:2.11.6")
     compileOnly("org.black_ixx:playerpoints:3.2.7")
+    compileOnly("su.nightexpress.excellenteconomy:ExcellentEconomy:2.8.0")  // ExcellentEconomy API mới
     // Check phiên bản client của player để fallback dialog → GUI cho client cũ
     compileOnly("com.viaversion:viaversion-api:5.0.0")
     // Nhận diện player Bedrock/PE + gửi form native (menu, ô nhập seri/pin)
