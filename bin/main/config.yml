@@ -14,6 +14,7 @@ economy:
   currency: coins
 
 card:
+  # false = chi OP / ezpay.admin dung duoc /napthe va nut nap the
   enabled: true
   # thesieure | card2k | gamebank — cau hinh API key trong providers/<ten>.yml
   provider: thesieure
@@ -52,6 +53,7 @@ card:
       - 'lp user %PLAYER% parent addtemp vip 30d'
 
 bank:
+  # false = chi OP / ezpay.admin dung duoc /bank va nut chuyen khoan
   enabled: true
   # sepay | payos | web2m — cau hinh API key trong providers/<ten>.yml
   provider: sepay
@@ -81,7 +83,7 @@ bank:
   #   hologram - QR noi truoc mat player (chi minh player thay, khong chiem o do)
   #   both     - ca hai
   #   none     - tat QR (chi hien text + nut copy)
-  qr-mode: both
+  qr-mode: map
   # Cach ve QR tren bang noi:
   #   text - ve bang pixel ky tu (luon hien thi, khuyen dung)
   #   map  - dung map display (mot so phien ban server khong render)
@@ -93,6 +95,17 @@ bank:
   commands:
     100000:
       - 'crate give %PLAYER% vip 1'
+
+# Gift: /napgift + nut gift trong menu donate
+# enabled=false → nguoi choi thuong khong dung; OP / ezpay.admin van dung duoc
+gift:
+  enabled: true
+  # Tang point trong game (CoinsEngine / PlayerPoints)
+  point-transfer: true
+  # Nap the tang (can card.enabled hoac quyen staff)
+  card: true
+  # Chuyen khoan tang (can bank.enabled hoac quyen staff)
+  bank: true
 
 # Khuyen mai: extra-rate 0.2 = +20% point, den het extra-until
 extra-rate: 0

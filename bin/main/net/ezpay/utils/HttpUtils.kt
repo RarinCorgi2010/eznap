@@ -52,24 +52,6 @@ object HttpUtils {
             b.build()
         }
 
-    /** POST JSON và chỉ trả true khi server xác nhận bằng HTTP 2xx. Dùng cho callback/outbox. */
-    fun postJsonOk(url: String, json: String, headers: Map<String, String> = emptyMap()): Boolean {
-        repeat(2) { attempt ->
-            try {
-                val builder = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT)
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json))
-                headers.forEach { (key, value) -> builder.header(key, value) }
-                val response = client.send(builder.build(), HttpResponse.BodyHandlers.discarding())
-                if (response.statusCode() in 200..299) return true
-                if (response.statusCode() in 400..499) return false
-            } catch (e: Exception) {
-                if (attempt == 1) warnThrottled(url, "Lỗi callback $url: ${e.message}")
-            }
-        }
-        return false
-    }
-
     /**
      * Chống spam console: polling lặp mỗi vài chục giây nên cùng một lỗi
      * (sai API key, mất mạng...) chỉ log tối đa 1 lần mỗi 5 phút.
@@ -96,7 +78,7 @@ object HttpUtils {
     fun downloadBytes(url: String): ByteArray? {
         repeat(2) { attempt ->
             try {
-                val req = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT).GET().build()
+                val req = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)").header("Accept", "*/*").timeout(TIMEOUT).GET().build()
                 val resp = client.send(req, HttpResponse.BodyHandlers.ofByteArray())
                 if (resp.statusCode() in 200..299) return resp.body()
                 warnThrottled(url, "HTTP ${resp.statusCode()} khi tải $url")

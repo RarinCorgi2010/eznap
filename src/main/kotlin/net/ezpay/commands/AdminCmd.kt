@@ -68,7 +68,10 @@ class AdminCmd(
                 val stored = resolve(sender, args.getOrNull(1)) ?: return true
                 val reason = args.drop(3).joinToString(" ").ifBlank { "admin give" }
                 SchedulerUtils.runAsync {
-                    val ok = economy.addPoints(stored.uuid, point)
+                    val ok = try {
+                        if (economy.requiresMainThread) SchedulerUtils.callSync { economy.addPoints(stored.uuid, point) }
+                        else economy.addPoints(stored.uuid, point)
+                    } catch (e: Exception) { false }
                     SchedulerUtils.runSync {
                         if (!ok) { language.send(sender, "admin.give-failed"); return@runSync }
                         language.send(sender, "admin.give-success",

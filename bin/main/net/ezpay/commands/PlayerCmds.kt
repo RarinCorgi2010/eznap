@@ -38,7 +38,7 @@ class NapCmd(
 ) : TabExecutor {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<String>): Boolean {
         if (sender !is Player) { sender.sendMessage(language.msg("general.player-only")); return true }
-        if (!config.cardEnabled) { language.send(sender, "card.disabled"); return true }
+        if (!config.canUseCard(sender)) { language.send(sender, "card.disabled"); return true }
         if (!cardManager.checkSubmitCooldown(sender.uniqueId)) {
             language.send(sender, "card.rate-limit", "max" to config.maxPendingPerPlayer); return true
         }
@@ -72,7 +72,7 @@ class BankCmd(
 ) : TabExecutor {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<String>): Boolean {
         if (sender !is Player) { sender.sendMessage(language.msg("general.player-only")); return true }
-        if (!config.bankEnabled) { language.send(sender, "bank.disabled"); return true }
+        if (!config.canUseBank(sender)) { language.send(sender, "bank.disabled"); return true }
         when {
             args.isEmpty() -> openMenu(sender)
             args[0].equals("check", true) -> bankManager.manualCheck(sender)
@@ -100,14 +100,14 @@ class NapGiftCmd(
 ) : TabExecutor {
     override fun onCommand(sender: CommandSender, command: Command, label: String, args: Array<String>): Boolean {
         if (sender !is Player) { language.send(sender, "general.player-only"); return true }
-        if (!config.bankEnabled && !config.cardEnabled) { language.send(sender, "bank.disabled"); return true }
+        if (!config.canUseGift(sender)) { language.send(sender, "gift.disabled"); return true }
         if (args.size !in 1..2) { language.send(sender, "bank.gift-usage"); return true }
         val stored = playerDataDAO.resolveByName(args[0])
         if (stored == null) { language.send(sender, "general.player-not-found", "player" to args[0]); return true }
         if (stored.uuid == sender.uniqueId) { language.send(sender, "bank.gift-self"); return true }
         if (args.size == 1) openGiftMenu(sender, stored.uuid, stored.name)
         else {
-            if (!config.bankEnabled) { language.send(sender, "bank.disabled"); return true }
+            if (!config.canUseGiftBank(sender)) { language.send(sender, "bank.disabled"); return true }
             val amount = args[1].replace(".", "").replace(",", "").toLongOrNull()
             if (amount == null || amount <= 0) language.send(sender, "bank.gift-usage")
             else bankManager.createGift(sender, stored.uuid, stored.name, amount)

@@ -1,0 +1,193 @@
+﻿Classfile jar:file:///D:/sv/napthe/napthe/verification/minelab/plugins/.libraries/ExcellentEconomy-2.8.0.jar!/su/nightexpress/excellenteconomy/api/currency/operation/OperationResult.class
+  Last modified Feb 1, 1980; size 1633 bytes
+  SHA-256 checksum ea5bfa6c8ac0a50e74ab7e30708a5b1acb72ce2fa0c165d6bcf3efe6a855852b
+  Compiled from "OperationResult.java"
+public final class su.nightexpress.excellenteconomy.api.currency.operation.OperationResult extends java.lang.Enum<su.nightexpress.excellenteconomy.api.currency.operation.OperationResult>
+  minor version: 0
+  major version: 69
+  flags: (0x4031) ACC_PUBLIC, ACC_FINAL, ACC_SUPER, ACC_ENUM
+  this_class: #1                          // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult
+  super_class: #20                        // java/lang/Enum
+  interfaces: 0, fields: 3, methods: 8, attributes: 2
+Constant pool:
+   #1 = Class              #2             // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult
+   #2 = Utf8               su/nightexpress/excellenteconomy/api/currency/operation/OperationResult
+   #3 = Fieldref           #1.#4          // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult.SUCCESS:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+   #4 = NameAndType        #5:#6          // SUCCESS:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+   #5 = Utf8               SUCCESS
+   #6 = Utf8               Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+   #7 = Fieldref           #1.#8          // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult.FAILURE:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+   #8 = NameAndType        #9:#6          // FAILURE:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+   #9 = Utf8               FAILURE
+  #10 = Fieldref           #1.#11         // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult.$VALUES:[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+  #11 = NameAndType        #12:#13        // $VALUES:[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+  #12 = Utf8               $VALUES
+  #13 = Utf8               [Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+  #14 = Methodref          #15.#16        // "[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;".clone:()Ljava/lang/Object;
+  #15 = Class              #13            // "[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;"
+  #16 = NameAndType        #17:#18        // clone:()Ljava/lang/Object;
+  #17 = Utf8               clone
+  #18 = Utf8               ()Ljava/lang/Object;
+  #19 = Methodref          #20.#21        // java/lang/Enum.valueOf:(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
+  #20 = Class              #22            // java/lang/Enum
+  #21 = NameAndType        #23:#24        // valueOf:(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
+  #22 = Utf8               java/lang/Enum
+  #23 = Utf8               valueOf
+  #24 = Utf8               (Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
+  #25 = Methodref          #20.#26        // java/lang/Enum."<init>":(Ljava/lang/String;I)V
+  #26 = NameAndType        #27:#28        // "<init>":(Ljava/lang/String;I)V
+  #27 = Utf8               <init>
+  #28 = Utf8               (Ljava/lang/String;I)V
+  #29 = Methodref          #1.#30         // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult.success:()Z
+  #30 = NameAndType        #31:#32        // success:()Z
+  #31 = Utf8               success
+  #32 = Utf8               ()Z
+  #33 = String             #5             // SUCCESS
+  #34 = Methodref          #1.#26         // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult."<init>":(Ljava/lang/String;I)V
+  #35 = String             #9             // FAILURE
+  #36 = Methodref          #1.#37         // su/nightexpress/excellenteconomy/api/currency/operation/OperationResult.$values:()[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+  #37 = NameAndType        #38:#39        // $values:()[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+  #38 = Utf8               $values
+  #39 = Utf8               ()[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+  #40 = Utf8               values
+  #41 = Utf8               Code
+  #42 = Utf8               LineNumberTable
+  #43 = Utf8               (Ljava/lang/String;)Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+  #44 = Utf8               LocalVariableTable
+  #45 = Utf8               name
+  #46 = Utf8               Ljava/lang/String;
+  #47 = Utf8               MethodParameters
+  #48 = Utf8               this
+  #49 = Utf8               Signature
+  #50 = Utf8               ()V
+  #51 = Utf8               bool
+  #52 = Utf8               StackMapTable
+  #53 = Utf8               failure
+  #54 = Utf8               <clinit>
+  #55 = Utf8               Ljava/lang/Enum<Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;>;
+  #56 = Utf8               SourceFile
+  #57 = Utf8               OperationResult.java
+{
+  public static final su.nightexpress.excellenteconomy.api.currency.operation.OperationResult SUCCESS;
+    descriptor: Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+    flags: (0x4019) ACC_PUBLIC, ACC_STATIC, ACC_FINAL, ACC_ENUM
+
+  public static final su.nightexpress.excellenteconomy.api.currency.operation.OperationResult FAILURE;
+    descriptor: Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+    flags: (0x4019) ACC_PUBLIC, ACC_STATIC, ACC_FINAL, ACC_ENUM
+
+  public static su.nightexpress.excellenteconomy.api.currency.operation.OperationResult[] values();
+    descriptor: ()[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+    flags: (0x0009) ACC_PUBLIC, ACC_STATIC
+    Code:
+      stack=1, locals=0, args_size=0
+         0: getstatic     #10                 // Field $VALUES:[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+         3: invokevirtual #14                 // Method "[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;".clone:()Ljava/lang/Object;
+         6: checkcast     #15                 // class "[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;"
+         9: areturn
+      LineNumberTable:
+        line 3: 0
+
+  public static su.nightexpress.excellenteconomy.api.currency.operation.OperationResult valueOf(java.lang.String);
+    descriptor: (Ljava/lang/String;)Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+    flags: (0x0009) ACC_PUBLIC, ACC_STATIC
+    Code:
+      stack=2, locals=1, args_size=1
+         0: ldc           #1                  // class su/nightexpress/excellenteconomy/api/currency/operation/OperationResult
+         2: aload_0
+         3: invokestatic  #19                 // Method java/lang/Enum.valueOf:(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;
+         6: checkcast     #1                  // class su/nightexpress/excellenteconomy/api/currency/operation/OperationResult
+         9: areturn
+      LineNumberTable:
+        line 3: 0
+      LocalVariableTable:
+        Start  Length  Slot  Name   Signature
+            0      10     0  name   Ljava/lang/String;
+    MethodParameters:
+      Name                           Flags
+      <no name>                      mandated
+
+  public boolean bool();
+    descriptor: ()Z
+    flags: (0x0001) ACC_PUBLIC
+    Code:
+      stack=1, locals=1, args_size=1
+         0: aload_0
+         1: invokevirtual #29                 // Method success:()Z
+         4: ireturn
+      LineNumberTable:
+        line 8: 0
+      LocalVariableTable:
+        Start  Length  Slot  Name   Signature
+            0       5     0  this   Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+
+  public boolean success();
+    descriptor: ()Z
+    flags: (0x0001) ACC_PUBLIC
+    Code:
+      stack=2, locals=1, args_size=1
+         0: aload_0
+         1: getstatic     #3                  // Field SUCCESS:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+         4: if_acmpne     11
+         7: iconst_1
+         8: goto          12
+        11: iconst_0
+        12: ireturn
+      LineNumberTable:
+        line 12: 0
+      LocalVariableTable:
+        Start  Length  Slot  Name   Signature
+            0      13     0  this   Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+      StackMapTable: number_of_entries = 2
+        frame_type = 11 /* same */
+        frame_type = 64 /* same_locals_1_stack_item */
+          stack = [ int ]
+
+  public boolean failure();
+    descriptor: ()Z
+    flags: (0x0001) ACC_PUBLIC
+    Code:
+      stack=2, locals=1, args_size=1
+         0: aload_0
+         1: getstatic     #7                  // Field FAILURE:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+         4: if_acmpne     11
+         7: iconst_1
+         8: goto          12
+        11: iconst_0
+        12: ireturn
+      LineNumberTable:
+        line 16: 0
+      LocalVariableTable:
+        Start  Length  Slot  Name   Signature
+            0      13     0  this   Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+      StackMapTable: number_of_entries = 2
+        frame_type = 11 /* same */
+        frame_type = 64 /* same_locals_1_stack_item */
+          stack = [ int ]
+
+  static {};
+    descriptor: ()V
+    flags: (0x0008) ACC_STATIC
+    Code:
+      stack=4, locals=0, args_size=0
+         0: new           #1                  // class su/nightexpress/excellenteconomy/api/currency/operation/OperationResult
+         3: dup
+         4: ldc           #33                 // String SUCCESS
+         6: iconst_0
+         7: invokespecial #34                 // Method "<init>":(Ljava/lang/String;I)V
+        10: putstatic     #3                  // Field SUCCESS:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+        13: new           #1                  // class su/nightexpress/excellenteconomy/api/currency/operation/OperationResult
+        16: dup
+        17: ldc           #35                 // String FAILURE
+        19: iconst_1
+        20: invokespecial #34                 // Method "<init>":(Ljava/lang/String;I)V
+        23: putstatic     #7                  // Field FAILURE:Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+        26: invokestatic  #36                 // Method $values:()[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+        29: putstatic     #10                 // Field $VALUES:[Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;
+        32: return
+      LineNumberTable:
+        line 5: 0
+        line 3: 26
+}
+Signature: #55                          // Ljava/lang/Enum<Lsu/nightexpress/excellenteconomy/api/currency/operation/OperationResult;>;
+SourceFile: "OperationResult.java"

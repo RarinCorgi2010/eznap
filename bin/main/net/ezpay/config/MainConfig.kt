@@ -1,7 +1,7 @@
 package net.ezpay.config
 
-import net.ezpay.card.CardPrice
 import net.ezpay.card.CardType
+import org.bukkit.command.CommandSender
 import org.bukkit.configuration.file.FileConfiguration
 import org.bukkit.plugin.java.JavaPlugin
 import java.text.SimpleDateFormat
@@ -59,6 +59,15 @@ class MainConfig(private val plugin: JavaPlugin) {
     lateinit var amountsGui: List<Long>; private set
     lateinit var bankCommands: Map<Long, List<String>>; private set
 
+    /**
+     * Gift (/napgift + nút gift trong donate).
+     * enabled=false → người chơi thường không dùng; OP / ezpay.admin vẫn được.
+     */
+    var giftEnabled = true; private set
+    var giftPointTransfer = true; private set
+    var giftCard = true; private set
+    var giftBank = true; private set
+
     // Promo
     var extraRate = 0.0
     var extraUntilMillis = 0L
@@ -98,7 +107,7 @@ class MainConfig(private val plugin: JavaPlugin) {
         cardEnabled = c.getBoolean("card.enabled", true)
         cardProvider = c.getString("card.provider", "thesieure")!!.lowercase()
         useAnvilGui = c.getBoolean("card.use-anvilgui", true)
-        maxPendingPerPlayer = c.getInt("card.max-pending-per-player", 3)
+        maxPendingPerPlayer = c.getInt("card.max-pending-per-player", 3).coerceAtLeast(1)
         wrongPriceMode = c.getString("card.wrong-price-mode", "accept-real")!!.lowercase()
         wrongPricePenalty = c.getDouble("card.wrong-price-penalty", 0.5)
 
@@ -130,7 +139,7 @@ class MainConfig(private val plugin: JavaPlugin) {
         contentPrefix = c.getString("bank.content-prefix", "NAP")!!.uppercase()
         minAmount = c.getLong("bank.min-amount", 10_000L)
         maxAmount = c.getLong("bank.max-amount", 10_000_000L)
-        timeoutMinutes = c.getInt("bank.timeout-minutes", 30)
+        timeoutMinutes = c.getInt("bank.timeout-minutes", 30).coerceAtLeast(1)
         acceptLate = c.getBoolean("bank.accept-late", true)
         bankRate = c.getDouble("bank.rate", 1.0)
         qrMap = c.getBoolean("bank.qr-map", true)
@@ -152,6 +161,11 @@ class MainConfig(private val plugin: JavaPlugin) {
             ?.getKeys(false)
             ?.mapNotNull { k -> k.toLongOrNull()?.let { it to c.getStringList("bank.commands.$k") } }
             ?.toMap() ?: emptyMap()
+
+        giftEnabled = c.getBoolean("gift.enabled", true)
+        giftPointTransfer = c.getBoolean("gift.point-transfer", true)
+        giftCard = c.getBoolean("gift.card", true)
+        giftBank = c.getBoolean("gift.bank", true)
 
         extraRate = c.getDouble("extra-rate", 0.0)
         extraUntilMillis = parseDate(c.getString("extra-until", "")!!)
@@ -183,7 +197,7 @@ class MainConfig(private val plugin: JavaPlugin) {
         mysqlPoolSize = when {
             c.contains("database.mysql.max-pool") -> c.getInt("database.mysql.max-pool", 15)
             else -> c.getInt("database.mysql.pool-size", 15)
-        }
+        }.coerceAtLeast(1)
         mysqlUseSsl = c.getBoolean("database.mysql.use-ssl", false)
 
         validate()
@@ -221,8 +235,25 @@ class MainConfig(private val plugin: JavaPlugin) {
     fun currentExtraRate(): Double =
         if (extraRate > 0 && System.currentTimeMillis() < extraUntilMillis) extraRate else 0.0
 
-    fun cardPriceOf(price: Int): CardPrice =
-        CardPrice(price, donateAmounts[price] ?: (price / 1000), donateCommands[price] ?: emptyList())
+    /**
+     * Feature tắt (enabled=false) vẫn cho OP / ezpay.admin dùng để test hoặc bảo trì.
+     * Người chơi thường bị chặn.
+     */
+    fun isFeatureStaff(sender: CommandSender): Boolean =
+        sender.isOp || sender.hasPermission("ezpay.admin")
+
+    fun canUseCard(sender: CommandSender): Boolean = cardEnabled || isFeatureStaff(sender)
+    fun canUseBank(sender: CommandSender): Boolean = bankEnabled || isFeatureStaff(sender)
+    fun canUseGift(sender: CommandSender): Boolean = giftEnabled || isFeatureStaff(sender)
+
+    fun canUseGiftCard(sender: CommandSender): Boolean =
+        canUseGift(sender) && giftCard && canUseCard(sender)
+
+    fun canUseGiftBank(sender: CommandSender): Boolean =
+        canUseGift(sender) && giftBank && canUseBank(sender)
+
+    fun canUseGiftPoint(sender: CommandSender): Boolean =
+        canUseGift(sender) && giftPointTransfer
 
     companion object {
         private val DATE_FMT = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US)

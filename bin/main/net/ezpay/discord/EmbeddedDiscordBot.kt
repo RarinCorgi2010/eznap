@@ -29,6 +29,7 @@ import net.ezpay.config.MainConfig
 import net.ezpay.database.BankLogDAO
 import net.ezpay.database.CardLogDAO
 import net.ezpay.utils.FormatUtils
+import net.ezpay.utils.MinecraftNames
 import net.ezpay.utils.SchedulerUtils
 import org.bukkit.plugin.java.JavaPlugin
 import java.awt.Color
@@ -174,15 +175,15 @@ class EmbeddedDiscordBot(
     }
 
     private fun buildCommands(): List<SlashCommandData> = buildList {
-        if (discordConfig.commandBank) add(
+        if (discordConfig.commandBank && mainConfig.bankEnabled) add(
             Commands.slash("bank", "Tạo QR chuyển khoản nạp cho tài khoản Minecraft")
                 .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true)
         )
-        if (discordConfig.commandCard) add(
+        if (discordConfig.commandCard && mainConfig.cardEnabled) add(
             Commands.slash("napthe", "Nạp thẻ cào cho tài khoản Minecraft")
                 .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận point", true)
         )
-        if (discordConfig.commandGift) add(
+        if (discordConfig.commandGift && mainConfig.giftEnabled) add(
             Commands.slash("gift", "Nạp thẻ hoặc chuyển khoản tặng người chơi khác")
                 .addOption(OptionType.STRING, "ig", "Tên nhân vật Minecraft nhận quà", true)
         )
@@ -194,9 +195,22 @@ class EmbeddedDiscordBot(
             return
         }
         if (event.name !in setOf("bank", "napthe", "gift")) return
+        val featureOk = when (event.name) {
+            "bank" -> mainConfig.bankEnabled
+            "napthe" -> mainConfig.cardEnabled
+            "gift" -> mainConfig.giftEnabled
+            else -> false
+        }
+        if (!featureOk) {
+            event.reply("Chức năng này đang tạm đóng trên server Minecraft.").setEphemeral(true).queue()
+            return
+        }
         val input = event.getOption("ig")?.asString?.trim().orEmpty()
-        if (!input.matches(Regex("[A-Za-z0-9_]{1,16}"))) {
-            event.reply("Tên Minecraft không hợp lệ.").setEphemeral(true).queue()
+        if (!MinecraftNames.isValid(input)) {
+            event.reply(
+                "Tên Minecraft không hợp lệ (1–16 ký tự, không khoảng trắng). " +
+                    "Leaf hỗ trợ tên Unicode (VD tiếng Việt/Trung)."
+            ).setEphemeral(true).queue()
             return
         }
         event.deferReply(true).queue()
@@ -304,9 +318,15 @@ class EmbeddedDiscordBot(
             }
             "bank_check" -> {
                 if (parts.size != 4 || parts[3] != event.user.id) return forbidden(event)
-                val tx = bankLogDAO.findById(parts[2].toLong())
-                if (tx == null || tx.payerDiscordId != event.user.id) return forbidden(event)
-                event.reply("Trạng thái giao dịch #${tx.id}: **${tx.status}**").setEphemeral(true).queue()
+                val txId = parts[2].toLongOrNull() ?: return forbidden(event)
+                val existing = bankLogDAO.findById(txId)
+                if (existing == null || existing.payerDiscordId != event.user.id) return forbidden(event)
+                event.deferReply(true).queue()
+                SchedulerUtils.runAsync {
+                    bankManager.poll(waitIfRunning = true)
+                    val updated = bankLogDAO.findById(txId) ?: existing
+                    event.hook.editOriginal("Trạng thái giao dịch #${updated.id}: **${updated.status}**").queue()
+                }
             }
         }
     }
@@ -342,8 +362,12 @@ class EmbeddedDiscordBot(
         }
         sessions.remove(sessionId)
         val tx = result.transaction
+        val desc = buildString {
+            append("Quét QR bên dưới để thanh toán.\nBot sẽ tự động đối soát giao dịch.")
+            result.checkoutUrl?.let { append("\n🔗 [Mở trang thanh toán]($it)") }
+        }
         val embed = EmbedBuilder().setColor(if (session.gift) GIFT else INFO).setTitle("💳 Thanh toán")
-            .setDescription("Quét QR bên dưới để thanh toán.\nBot sẽ tự động đối soát giao dịch.")
+            .setDescription(desc)
             .addField("Người thanh toán", "<@${session.ownerId}>", true)
             .addField("Tài khoản nhận", session.beneficiary.name, true)
             .addField("Số tiền", FormatUtils.formatVnd(tx.amount), true)

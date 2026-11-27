@@ -5,9 +5,14 @@ import org.bukkit.Bukkit
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
+enum class CreditOutcome { SUCCESS, FAILED, UNKNOWN_TIMEOUT }
+
 interface EconomyHook {
     val name: String
+    val requiresMainThread: Boolean get() = true
     fun addPoints(uuid: UUID, amount: Int): Boolean
+    fun addPointsOutcome(uuid: UUID, amount: Int): CreditOutcome =
+        if (addPoints(uuid, amount)) CreditOutcome.SUCCESS else CreditOutcome.FAILED
     fun balance(uuid: UUID): Double
     fun takePoints(uuid: UUID, amount: Int): Boolean
 
@@ -25,17 +30,35 @@ interface EconomyHook {
                     ) throw IllegalStateException("economy.type=COINSENGINE nhưng CoinsEngine/ExcellentEconomy chưa cài!")
                     CoinsEngineHook(currencyId)
                 }
-                else -> throw IllegalStateException("economy.type '$type' không hợp lệ (PLAYERPOINTS|COINSENGINE)")
+                "INTERNAL", "MOCK", "STANDALONE", "TEST" -> InternalEconomyHook()
+                else -> throw IllegalStateException("economy.type '$type' không hợp lệ (PLAYERPOINTS|COINSENGINE|INTERNAL)")
             }
     }
 }
 
 class PlayerPointsHook : EconomyHook {
     override val name = "PlayerPoints"
-    private val api = PlayerPoints.getInstance().api
-    override fun addPoints(uuid: UUID, amount: Int) = api.give(uuid, amount)
-    override fun balance(uuid: UUID) = api.look(uuid).toDouble()
-    override fun takePoints(uuid: UUID, amount: Int) = api.take(uuid, amount)
+    private val api get() = try { PlayerPoints.getInstance()?.api } catch (e: Throwable) { null }
+    override fun addPoints(uuid: UUID, amount: Int) = api?.give(uuid, amount) ?: false
+    override fun balance(uuid: UUID) = api?.look(uuid)?.toDouble() ?: 0.0
+    override fun takePoints(uuid: UUID, amount: Int) = api?.take(uuid, amount) ?: false
+}
+
+class InternalEconomyHook : EconomyHook {
+    override val name = "Internal"
+    override val requiresMainThread = false
+    private val balances = java.util.concurrent.ConcurrentHashMap<UUID, Double>()
+    override fun addPoints(uuid: UUID, amount: Int): Boolean {
+        balances.merge(uuid, amount.toDouble()) { a, b -> a + b }
+        return true
+    }
+    override fun balance(uuid: UUID) = balances.getOrDefault(uuid, 0.0)
+    override fun takePoints(uuid: UUID, amount: Int): Boolean {
+        val cur = balances.getOrDefault(uuid, 0.0)
+        if (cur < amount) return false
+        balances[uuid] = cur - amount
+        return true
+    }
 }
 
 /**
@@ -111,20 +134,41 @@ class CoinsEngineHook(private val currencyId: String) : EconomyHook {
         Backend.COINS_ENGINE_LEGACY -> "CoinsEngine(legacy):$currencyId"
     }
 
+    override val requiresMainThread: Boolean
+        get() = backend == Backend.COINS_ENGINE_LEGACY
+
     // ── ExcellentEconomy mới ──────────────────────────────────────────────────
 
+    private fun isOperationSuccess(result: Any?): Boolean {
+        if (result == null) return false
+        for (methodName in arrayOf("success", "bool", "isSuccessful")) {
+            val ok = runCatching { result.javaClass.getMethod(methodName).invoke(result) as? Boolean }.getOrNull()
+            if (ok != null) return ok
+        }
+        return result.toString().equals("SUCCESS", ignoreCase = true)
+    }
+
     /** depositAsync(UUID, String, Double) → CompletableFuture<OperationResult> */
-    private fun excellentDeposit(uuid: UUID, amount: Double): Boolean {
-        val api = excellentApi ?: return false
-        return runCatching {
+    private fun excellentDepositOutcome(uuid: UUID, amount: Double): CreditOutcome {
+        val api = excellentApi ?: return CreditOutcome.FAILED
+        return try {
             val future = api.javaClass
                 .getMethod("depositAsync", UUID::class.java, String::class.java, Double::class.java)
                 .invoke(api, uuid, currencyId, amount)
             val result = (future as java.util.concurrent.CompletableFuture<*>)
                 .get(5, TimeUnit.SECONDS)
-            result?.javaClass?.getMethod("isSuccessful")?.invoke(result) as? Boolean ?: false
-        }.getOrElse { false }
+            if (isOperationSuccess(result)) CreditOutcome.SUCCESS else CreditOutcome.FAILED
+        } catch (e: java.util.concurrent.TimeoutException) {
+            Bukkit.getLogger().severe("[EzPay] ExcellentEconomy deposit timeout sau 5s cho $uuid: ${e.message}")
+            CreditOutcome.UNKNOWN_TIMEOUT
+        } catch (e: Exception) {
+            Bukkit.getLogger().warning("[EzPay] ExcellentEconomy deposit lỗi cho $uuid: ${e.message}")
+            CreditOutcome.FAILED
+        }
     }
+
+    private fun excellentDeposit(uuid: UUID, amount: Double): Boolean =
+        excellentDepositOutcome(uuid, amount) == CreditOutcome.SUCCESS
 
     /** withdrawAsync(UUID, String, Double) → CompletableFuture<OperationResult> */
     private fun excellentWithdraw(uuid: UUID, amount: Double): Boolean {
@@ -135,7 +179,9 @@ class CoinsEngineHook(private val currencyId: String) : EconomyHook {
                 .invoke(api, uuid, currencyId, amount)
             val result = (future as java.util.concurrent.CompletableFuture<*>)
                 .get(5, TimeUnit.SECONDS)
-            result?.javaClass?.getMethod("isSuccessful")?.invoke(result) as? Boolean ?: false
+            isOperationSuccess(result)
+        }.onFailure {
+            Bukkit.getLogger().warning("[EzPay] ExcellentEconomy withdraw lỗi cho $uuid: ${it.message}")
         }.getOrElse { false }
     }
 
@@ -148,6 +194,8 @@ class CoinsEngineHook(private val currencyId: String) : EconomyHook {
                 .invoke(api, uuid, currencyId)
             (future as java.util.concurrent.CompletableFuture<*>)
                 .get(5, TimeUnit.SECONDS) as? Double ?: 0.0
+        }.onFailure {
+            Bukkit.getLogger().warning("[EzPay] ExcellentEconomy balance lỗi cho $uuid: ${it.message}")
         }.getOrElse { 0.0 }
     }
 
@@ -155,6 +203,15 @@ class CoinsEngineHook(private val currencyId: String) : EconomyHook {
 
     private fun legacyUser(uuid: UUID): Any? = runCatching {
         legacyApiClass?.getMethod("getUserData", UUID::class.java)?.invoke(null, uuid)
+            ?: run {
+                val asyncMethod = legacyApiClass?.methods?.firstOrNull {
+                    it.name == "getUserDataAsync" && it.parameterCount == 1 && it.parameterTypes[0] == UUID::class.java
+                }
+                val future = asyncMethod?.invoke(null, uuid) as? java.util.concurrent.CompletableFuture<*>
+                future?.get(5, TimeUnit.SECONDS)
+            }
+    }.onFailure {
+        Bukkit.getLogger().warning("[EzPay] CoinsEngine legacy getUserData lỗi cho $uuid: ${it.message}")
     }.getOrNull()
 
     private fun Any.invokeBalance(method: String, amount: Double? = null): Any? {
@@ -167,12 +224,16 @@ class CoinsEngineHook(private val currencyId: String) : EconomyHook {
 
     // ── Interface ─────────────────────────────────────────────────────────────
 
-    override fun addPoints(uuid: UUID, amount: Int): Boolean {
+    override fun addPoints(uuid: UUID, amount: Int): Boolean =
+        addPointsOutcome(uuid, amount) == CreditOutcome.SUCCESS
+
+    override fun addPointsOutcome(uuid: UUID, amount: Int): CreditOutcome {
         return when (backend) {
-            Backend.EXCELLENT_ECONOMY   -> excellentDeposit(uuid, amount.toDouble())
+            Backend.EXCELLENT_ECONOMY   -> excellentDepositOutcome(uuid, amount.toDouble())
             Backend.COINS_ENGINE_LEGACY -> {
-                val u = legacyUser(uuid) ?: return false
-                runCatching { u.invokeBalance("addBalance", amount.toDouble()); true }.getOrElse { false }
+                val u = legacyUser(uuid) ?: return CreditOutcome.FAILED
+                val ok = runCatching { u.invokeBalance("addBalance", amount.toDouble()); true }.getOrElse { false }
+                if (ok) CreditOutcome.SUCCESS else CreditOutcome.FAILED
             }
         }
     }

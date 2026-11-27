@@ -235,7 +235,8 @@ class CardManager(
         val creditedPrice = if (wrongPrice) realPrice else declaredPrice
         if (!cardLogDAO.claimForCredit(logId)) return
         val credited = try {
-            SchedulerUtils.callSync { economy.addPoints(uuid, point) }
+            if (economy.requiresMainThread) SchedulerUtils.callSync { economy.addPoints(uuid, point) }
+            else economy.addPoints(uuid, point)
         } catch (e: Exception) {
             plugin.logger.severe("Economy error for card #$logId: ${e.message}"); false
         }
@@ -265,7 +266,16 @@ class CardManager(
             }
             newTotal = playerDataDAO.getTotals(uuid).total
         } catch (e: Exception) {
-            plugin.logger.severe("Lỗi chốt giao dịch thẻ #$logId: ${e.message}"); return
+            plugin.logger.severe("Lỗi chốt giao dịch thẻ #$logId: ${e.message}")
+            try {
+                if (economy.requiresMainThread) SchedulerUtils.callSync { economy.takePoints(uuid, point) }
+                else economy.takePoints(uuid, point)
+                cardLogDAO.releaseCreditClaim(logId)
+                plugin.logger.warning("Đã thu hồi $point point của $playerName do lỗi chốt DB thẻ #$logId.")
+            } catch (revertEx: Exception) {
+                plugin.logger.severe("NGUY CƠ: Không thể thu hồi $point point của $playerName: ${revertEx.message}")
+            }
+            return
         }
 
         val successMsg = if (wrongPrice) {
@@ -278,7 +288,8 @@ class CardManager(
         SchedulerUtils.runSync {
             deliverOrQueue(uuid, successMsg)
             (config.donateCommands[creditedPrice] ?: emptyList()).forEach {
-                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), it.replace("%PLAYER%", playerName))
+                val safePlayerName = if (playerName.contains(" ") && !playerName.startsWith("\"")) "\"$playerName\"" else playerName
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), it.replace("%PLAYER%", safePlayerName))
             }
             if (config.announceCharge) {
                 Bukkit.broadcastMessage(language.msg("card.broadcast",

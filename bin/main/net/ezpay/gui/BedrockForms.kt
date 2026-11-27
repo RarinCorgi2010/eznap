@@ -3,7 +3,6 @@ package net.ezpay.gui
 import net.ezpay.bank.BankManager
 import net.ezpay.card.CardManager
 import net.ezpay.card.CardType
-import net.ezpay.card.PointCalculator
 import net.ezpay.config.Language
 import net.ezpay.config.MainConfig
 import net.ezpay.gift.PointTransferService
@@ -22,6 +21,7 @@ class BedrockForms(
     private val bankManager: BankManager,
     private val pointTransfer: PointTransferService
 ) {
+    private val actions = DonationUiActions(config, language, cardManager, bankManager)
     private fun api() = FloodgateApi.getInstance()
     private fun t(key: String, vararg p: Pair<String, Any?>) = language.raw(key, *p)
     private fun priceLabel(amount: Long, point: Int) =
@@ -40,36 +40,52 @@ class BedrockForms(
     }
 
     fun openDonate(player: Player) {
-        simple(player, t("dialog.donate-title"), t("dialog.donate-hint"), buildList {
-            if (config.cardEnabled) add(t("dialog.donate-card") to { openCardType(player) })
-            if (config.bankEnabled) add(t("dialog.donate-bank") to { openBankAmount(player) })
-            add(t("dialog.donate-gift") to { openGiftHub(player) })
-        })
+        val options = buildList {
+            if (config.canUseCard(player)) add(t("dialog.donate-card") to { openCardType(player) })
+            if (config.canUseBank(player)) add(t("dialog.donate-bank") to { openBankAmount(player) })
+            if (config.canUseGift(player)) add(t("dialog.donate-gift") to { openGiftHub(player) })
+        }
+        if (options.isEmpty()) {
+            language.send(player, "general.features-disabled")
+            return
+        }
+        simple(player, t("dialog.donate-title"), t("dialog.donate-hint"), options)
     }
 
     fun openGiftHub(player: Player) {
-        simple(player, t("dialog.gift-menu-title"), t("dialog.gift-menu-hint"), buildList {
-            add(t("dialog.gift-point") to { openPointTransfer(player) })
-            if (config.cardEnabled) add(t("dialog.gift-card") to { openGiftTarget(player, true) })
-            if (config.bankEnabled) add(t("dialog.gift-bank") to { openGiftTarget(player, false) })
+        if (!config.canUseGift(player)) { language.send(player, "gift.disabled"); return }
+        val options = buildList {
+            if (config.canUseGiftPoint(player)) add(t("dialog.gift-point") to { openPointTransfer(player) })
+            if (config.canUseGiftCard(player)) add(t("dialog.gift-card") to { openGiftTarget(player, true) })
+            if (config.canUseGiftBank(player)) add(t("dialog.gift-bank") to { openGiftTarget(player, false) })
             add(t("dialog.back") to { openDonate(player) })
-        })
+        }
+        if (options.size <= 1) {
+            language.send(player, "gift.disabled")
+            return
+        }
+        simple(player, t("dialog.gift-menu-title"), t("dialog.gift-menu-hint"), options)
     }
 
     fun openGiftDonate(player: Player, uuid: UUID, name: String) {
+        val options = buildList {
+            if (config.canUseGiftCard(player)) add(t("dialog.donate-card") to { openCardType(player, uuid, name) })
+            if (config.canUseGiftBank(player)) add(t("dialog.donate-bank") to { openBankAmount(player, uuid, name) })
+            add(t("dialog.back") to { openGiftHub(player) })
+        }
+        if (options.size <= 1) {
+            language.send(player, "gift.disabled")
+            return
+        }
         simple(
             player, t("dialog.gift-title", "player" to name),
             t("dialog.gift-recipient-hint", "player" to name),
-            buildList {
-                if (config.cardEnabled) add(t("dialog.donate-card") to { openCardType(player, uuid, name) })
-                if (config.bankEnabled) add(t("dialog.donate-bank") to { openBankAmount(player, uuid, name) })
-                add(t("dialog.back") to { openGiftHub(player) })
-            }
+            options
         )
     }
 
     fun openCardType(player: Player, giftUuid: UUID? = null, giftName: String? = null) {
-        val types = CardType.entries.filter { it in config.enabledCardTypes }
+        val types = actions.cardTypes()
         if (types.isEmpty()) return
         val gift = giftUuid != null && giftName != null
         val options = types.map { type ->
@@ -86,11 +102,8 @@ class BedrockForms(
     }
 
     private fun openCardForm(player: Player, type: CardType, giftUuid: UUID? = null, giftName: String? = null) {
-        val prices = config.donateAmounts.keys.sorted()
-        val extra = config.currentExtraRate()
-        val labels = prices.map {
-            priceLabel(it.toLong(), PointCalculator.applyPromo(PointCalculator.basePointFor(it, config.donateAmounts), extra))
-        }
+        val prices = actions.cardPrices()
+        val labels = prices.map { (price, point) -> priceLabel(price.toLong(), point) }
         val gift = giftUuid != null && giftName != null
         val form = CustomForm.builder()
             .title(if (gift) t("dialog.gift-card-title", "player" to giftName!!)
@@ -103,24 +116,19 @@ class BedrockForms(
             .input(t("dialog.seri-label"), t("dialog.seri-label"))
             .input(t("dialog.pin-label"), t("dialog.pin-label"))
             .validResultHandler { r ->
-                val price = prices.getOrNull(r.asDropdown(0)) ?: return@validResultHandler
+                val price = prices.getOrNull(r.asDropdown(0))?.first ?: return@validResultHandler
                 val seri = r.asInput(1)?.trim().orEmpty()
                 val pin = r.asInput(2)?.trim().orEmpty()
-                if (gift) cardManager.submitGift(player, giftUuid!!, giftName!!, type, price, seri, pin)
-                else cardManager.submit(player.uniqueId, player.name, type, price, seri, pin)
+                actions.submitCard(player, actions.recipient(giftUuid, giftName), type, price, seri, pin)
             }
         api().sendForm(player.uniqueId, form)
     }
 
     fun openBankAmount(player: Player, giftUuid: UUID? = null, giftName: String? = null) {
-        val amounts = config.amountsGui
-        val extra = config.currentExtraRate()
+        val amounts = actions.bankAmounts()
         val gift = giftUuid != null && giftName != null
-        val options = amounts.map { amount ->
-            priceLabel(amount, PointCalculator.bankPoint(amount, config.bankRate, extra)) to {
-                if (gift) bankManager.createGift(player, giftUuid!!, giftName!!, amount)
-                else bankManager.create(player, amount)
-            }
+        val options = amounts.map { (amount, point) ->
+            priceLabel(amount, point) to { actions.createBank(player, actions.recipient(giftUuid, giftName), amount) }
         } + listOf(
             t("dialog.custom-amount") to { openBankCustom(player, giftUuid, giftName) },
             t("dialog.back") to {
@@ -139,10 +147,9 @@ class BedrockForms(
             .title(if (gift) t("dialog.gift-bank-title", "player" to giftName!!) else t("dialog.bank-custom-title"))
             .input(t("dialog.amount-label"), "50000")
             .validResultHandler { r ->
-                val amount = r.asInput(0)?.replace(".", "")?.replace(",", "")?.toLongOrNull()
+                val amount = actions.parseAmount(r.asInput(0))
                 if (amount == null) language.send(player, if (gift) "bank.gift-usage" else "bank.usage")
-                else if (gift) bankManager.createGift(player, giftUuid!!, giftName!!, amount)
-                else bankManager.create(player, amount)
+                else actions.createBank(player, actions.recipient(giftUuid, giftName), amount)
             }
         api().sendForm(player.uniqueId, form)
     }
@@ -165,13 +172,9 @@ class BedrockForms(
             .input(t("dialog.player-label"), "Player")
             .validResultHandler { r ->
                 val input = r.asInput(0)?.trim().orEmpty()
-                val target = net.ezpay.database.PlayerDataDAO.onlineByName(input)
-                when {
-                    target == null || target.uniqueId == player.uniqueId ->
-                        language.send(player, if (target?.uniqueId == player.uniqueId) "bank.gift-self" else "general.player-not-found", "player" to input)
-                    card -> openCardType(player, target.uniqueId, target.name)
-                    else -> openBankAmount(player, target.uniqueId, target.name)
-                }
+                val target = actions.resolveGift(player, input) ?: return@validResultHandler
+                if (card) openCardType(player, target.uuid, target.name)
+                else openBankAmount(player, target.uuid, target.name)
             }
         api().sendForm(player.uniqueId, form)
     }

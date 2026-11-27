@@ -4,7 +4,9 @@ import com.sun.net.httpserver.HttpServer
 import net.ezpay.config.MainConfig
 import net.ezpay.config.ProviderConfig
 import net.ezpay.providers.bank.IncomingPayment
+import net.ezpay.utils.FormatUtils
 import org.bukkit.plugin.java.JavaPlugin
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.nio.charset.StandardCharsets
@@ -15,7 +17,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * HTTP server nhận webhook SePay/PayOS (bank.mode=webhook).
- * Path bí mật trong config, verify api-key header trước khi xử lý.
+ * Path bí mật trong config, verify api-key header (SePay) hoặc HMAC signature (PayOS) trước khi xử lý.
  */
 class WebhookServer(
     private val plugin: JavaPlugin,
@@ -27,25 +29,34 @@ class WebhookServer(
     private var server: HttpServer? = null
     private var executor: ExecutorService? = null
 
+    sealed class WebhookParseResult {
+        data class Payment(val payment: IncomingPayment) : WebhookParseResult()
+        data object Ignored : WebhookParseResult()
+        data object Invalid : WebhookParseResult()
+    }
+
     fun start() {
         try {
             val expectedKey = providerConfig.string("webhook-api-key").trim()
-            if (expectedKey.isBlank() || expectedKey.startsWith("YOUR_")) {
-                plugin.logger.severe("Webhook bị tắt: thiếu webhook-api-key hợp lệ.")
+                .takeIf { it.isNotBlank() && !it.startsWith("YOUR_") }
+            val checksumKey = providerConfig.string("checksum-key").trim()
+                .takeIf { config.bankProvider == "payos" && it.isNotBlank() && !it.startsWith("YOUR_") }
+            if (expectedKey == null && checksumKey == null) {
+                plugin.logger.severe(
+                    if (config.bankProvider == "payos")
+                        "Webhook PayOS bị tắt: thiếu checksum-key (hoặc webhook-api-key) hợp lệ trong providers/payos.yml."
+                    else
+                        "Webhook bị tắt: thiếu webhook-api-key hợp lệ."
+                )
                 return
             }
+            val rawPath = config.webhookPath.trim().ifBlank { "/ezpay/callback" }
+            val path = if (rawPath.startsWith("/")) rawPath else "/$rawPath"
             val srv = HttpServer.create(InetSocketAddress(config.webhookPort), 0)
-            srv.createContext(config.webhookPath) { exchange ->
+            srv.createContext(path) { exchange ->
                 try {
-                    if (exchange.requestMethod != "POST") {
+                    if (!exchange.requestMethod.equals("POST", ignoreCase = true)) {
                         respond(exchange, 405, "method not allowed")
-                        return@createContext
-                    }
-                    // Verify secret: SePay gửi "Authorization: Apikey <key>"
-                    val auth = exchange.requestHeaders.getFirst("Authorization") ?: ""
-                    val validHeaders = listOf(expectedKey, "Apikey $expectedKey", "Bearer $expectedKey")
-                    if (validHeaders.none { candidate -> secureEquals(auth, candidate) }) {
-                        respond(exchange, 401, "unauthorized")
                         return@createContext
                     }
                     val bodyBytes = exchange.requestBody.readNBytes(MAX_BODY_BYTES + 1)
@@ -54,13 +65,29 @@ class WebhookServer(
                         return@createContext
                     }
                     val body = bodyBytes.toString(Charsets.UTF_8)
-                    val payment = parseWebhook(body)
-                    if (payment != null) {
-                        // Đã ở thread pool riêng (không phải main thread) — xử lý trực tiếp
-                        bankManager.handleIncoming(payment)
-                        respond(exchange, 200, "{\"success\":true}")
-                    } else {
-                        respond(exchange, 400, "bad payload")
+                    val headerAuthorized = expectedKey != null && isHeaderAuthorized(
+                        exchange.requestHeaders.getFirst("Authorization")
+                            ?: exchange.requestHeaders.getFirst("X-Api-Key")
+                            ?: "",
+                        expectedKey
+                    )
+                    val payosAuthorized = checksumKey != null && verifyPayOSSignature(body, checksumKey)
+                    if (!headerAuthorized && !payosAuthorized) {
+                        respond(exchange, 401, "unauthorized")
+                        return@createContext
+                    }
+                    when (val parsed = parseWebhookResult(body)) {
+                        is WebhookParseResult.Payment -> {
+                            // Đã ở thread pool riêng (không phải main thread) — xử lý trực tiếp
+                            bankManager.handleIncoming(parsed.payment)
+                            respond(exchange, 200, "{\"success\":true}")
+                        }
+                        WebhookParseResult.Ignored -> {
+                            respond(exchange, 200, "{\"success\":true,\"ignored\":true}")
+                        }
+                        WebhookParseResult.Invalid -> {
+                            respond(exchange, 400, "bad payload")
+                        }
                     }
                 } catch (e: Exception) {
                     plugin.logger.warning("Lỗi xử lý webhook: ${e.message}")
@@ -74,7 +101,7 @@ class WebhookServer(
             srv.executor = pool
             srv.start()
             server = srv
-            plugin.logger.info("Webhook server chạy tại port ${config.webhookPort}${config.webhookPath}")
+            plugin.logger.info("Webhook server chạy tại port ${config.webhookPort}$path")
         } catch (e: Exception) {
             plugin.logger.severe("Không mở được webhook server port ${config.webhookPort}: ${e.message}")
         }
@@ -107,34 +134,100 @@ class WebhookServer(
             expected.toByteArray(StandardCharsets.UTF_8)
         )
 
+        fun isHeaderAuthorized(rawHeader: String, expectedKey: String): Boolean {
+            val trimmed = rawHeader.trim()
+            if (trimmed.isEmpty()) return false
+            val token = when {
+                trimmed.startsWith("Apikey ", ignoreCase = true) -> trimmed.substring(7).trim()
+                trimmed.startsWith("Bearer ", ignoreCase = true) -> trimmed.substring(7).trim()
+                else -> trimmed
+            }
+            return secureEquals(token, expectedKey)
+        }
+
+        fun verifyPayOSSignature(body: String, checksumKey: String): Boolean {
+            return try {
+                val json = JSONObject(body)
+                val data = json.optJSONObject("data") ?: return false
+                val signature = if (json.isNull("signature")) "" else json.optString("signature", "").trim()
+                if (signature.isBlank()) return false
+                val signData = data.keys().asSequence().sorted().joinToString("&") { key ->
+                    val raw = data.opt(key)
+                    val valueStr = when (raw) {
+                        null, JSONObject.NULL -> ""
+                        is JSONObject, is JSONArray -> raw.toString()
+                        else -> raw.toString()
+                    }
+                    "$key=$valueStr"
+                }
+                val computed = FormatUtils.hmacSha256Hex(checksumKey, signData)
+                secureEquals(computed.lowercase(), signature.lowercase())
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun optNonBlankString(obj: JSONObject, vararg keys: String): String {
+            for (k in keys) {
+                if (obj.isNull(k)) continue
+                val v = obj.opt(k)?.toString()?.trim().orEmpty()
+                if (v.isNotEmpty()) return v
+            }
+            return ""
+        }
+
+        fun parseWebhookResult(body: String): WebhookParseResult = try {
+            val json = JSONObject(body)
+            when {
+                json.has("transferType") -> {
+                    if (!json.optString("transferType", "").equals("in", true)) {
+                        WebhookParseResult.Ignored
+                    } else {
+                        val id = optNonBlankString(json, "id")
+                        val amount = FormatUtils.parseApiAmount(optNonBlankString(json, "transferAmount", "amount"))
+                        if (id.isEmpty() || amount <= 0) WebhookParseResult.Ignored
+                        else WebhookParseResult.Payment(
+                            IncomingPayment(
+                                txId = "sepay-$id",
+                                content = optNonBlankString(json, "content", "transaction_content"),
+                                amount = amount
+                            )
+                        )
+                    }
+                }
+                json.has("data") -> {
+                    val data = json.optJSONObject("data")
+                    if (data == null) {
+                        WebhookParseResult.Invalid
+                    } else if (json.has("success") && !json.optBoolean("success", true)) {
+                        WebhookParseResult.Ignored
+                    } else if (json.has("code") && json.optString("code", "00") != "00") {
+                        WebhookParseResult.Ignored
+                    } else {
+                        val orderCode = optNonBlankString(data, "orderCode")
+                        val amount = FormatUtils.parseApiAmount(optNonBlankString(data, "amount"))
+                        if (orderCode.isEmpty() || amount <= 0) WebhookParseResult.Ignored
+                        else WebhookParseResult.Payment(
+                            IncomingPayment(
+                                txId = "payos-$orderCode",
+                                content = optNonBlankString(data, "description"),
+                                amount = amount
+                            )
+                        )
+                    }
+                }
+                else -> WebhookParseResult.Invalid
+            }
+        } catch (_: Exception) {
+            WebhookParseResult.Invalid
+        }
+
         /**
          * Parse payload webhook SePay:
          * { "id": 123, "transferType": "in", "transferAmount": 50000, "content": "NAP ABC123" }
          * PayOS gửi format khác ({ data: { orderCode, amount, description } }) — hỗ trợ cả hai.
          */
-        fun parseWebhook(body: String): IncomingPayment? = try {
-            val json = JSONObject(body)
-            when {
-                json.has("transferType") -> {
-                    if (!json.optString("transferType").equals("in", true)) null
-                    else IncomingPayment(
-                        txId = "sepay-" + json.opt("id").toString(),
-                        content = json.optString("content", json.optString("transaction_content", "")),
-                        amount = json.optLong("transferAmount", 0L)
-                    )
-                }
-                json.has("data") -> {
-                    val data = json.getJSONObject("data")
-                    IncomingPayment(
-                        txId = "payos-" + data.opt("orderCode").toString(),
-                        content = data.optString("description", ""),
-                        amount = data.optLong("amount", 0L)
-                    )
-                }
-                else -> null
-            }?.takeIf { it.amount > 0 }
-        } catch (e: Exception) {
-            null
-        }
+        fun parseWebhook(body: String): IncomingPayment? =
+            (parseWebhookResult(body) as? WebhookParseResult.Payment)?.payment
     }
 }

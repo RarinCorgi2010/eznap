@@ -68,7 +68,10 @@ class AdminCmd(
                 val stored = resolve(sender, args.getOrNull(1)) ?: return true
                 val reason = args.drop(3).joinToString(" ").ifBlank { "admin give" }
                 SchedulerUtils.runAsync {
-                    val ok = economy.addPoints(stored.uuid, point)
+                    val ok = try {
+                        if (economy.requiresMainThread) SchedulerUtils.callSync { economy.addPoints(stored.uuid, point) }
+                        else economy.addPoints(stored.uuid, point)
+                    } catch (e: Exception) { false }
                     SchedulerUtils.runSync {
                         if (!ok) { language.send(sender, "admin.give-failed"); return@runSync }
                         language.send(sender, "admin.give-success",
@@ -91,6 +94,23 @@ class AdminCmd(
                     Bukkit.getLogger().info("[EzPay] Admin ${sender.name} cộng donate lịch sử $amount cho ${stored.name}")
                     listOf(language.msg("admin.adddonate-success",
                         "player" to stored.name, "amount" to FormatUtils.formatVnd(amount)))
+                }
+            }
+            "setdonate" -> {
+                val amount = args.getOrNull(2)?.replace(".", "")?.replace(",", "")?.toLongOrNull()
+                if (amount == null || amount < 0) { language.send(sender, "admin.usage-setdonate"); return true }
+                val stored = resolve(sender, args.getOrNull(1)) ?: return true
+                asyncReply(sender) {
+                    val old = playerDataDAO.getTotals(stored.uuid)
+                    playerDataDAO.setTotalDonate(stored.uuid, stored.name, amount)
+                    leaderBoard.refreshNow()
+                    Bukkit.getLogger().info(
+                        "[EzPay] Admin ${sender.name} setdonate ${stored.name}: ${old.total} → $amount"
+                    )
+                    listOf(language.msg("admin.setdonate-success",
+                        "player" to stored.name,
+                        "old" to FormatUtils.formatVnd(old.total),
+                        "amount" to FormatUtils.formatVnd(amount)))
                 }
             }
             "log" -> {
@@ -186,12 +206,12 @@ class AdminCmd(
         if (!sender.hasPermission("ezpay.admin")) return emptyList()
         val online = { Bukkit.getOnlinePlayers().map { it.name }.filter { it.startsWith(args.last(), true) } }
         return when (args.size) {
-            1 -> listOf("reload", "give", "adddonate", "log", "check", "nap", "milestone", "khuyenmai", "stats")
+            1 -> listOf("reload", "give", "adddonate", "setdonate", "log", "check", "nap", "milestone", "khuyenmai", "stats")
                 .filter { it.startsWith(args[0].lowercase()) }
             2 -> when (args[0].lowercase()) {
                 "log" -> listOf("card", "bank").filter { it.startsWith(args[1].lowercase()) }
                 "milestone" -> listOf("reset").filter { it.startsWith(args[1].lowercase()) }
-                "give", "adddonate", "nap" -> online()
+                "give", "adddonate", "setdonate", "nap" -> online()
                 else -> emptyList()
             }
             3 -> if (args[0].lowercase() in setOf("log", "milestone")) online() else emptyList()

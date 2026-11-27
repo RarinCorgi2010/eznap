@@ -78,7 +78,7 @@ object HttpUtils {
     fun downloadBytes(url: String): ByteArray? {
         repeat(2) { attempt ->
             try {
-                val req = HttpRequest.newBuilder(URI.create(url)).timeout(TIMEOUT).GET().build()
+                val req = HttpRequest.newBuilder(URI.create(url)).header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)").header("Accept", "*/*").timeout(TIMEOUT).GET().build()
                 val resp = client.send(req, HttpResponse.BodyHandlers.ofByteArray())
                 if (resp.statusCode() in 200..299) return resp.body()
                 warnThrottled(url, "HTTP ${resp.statusCode()} khi tải $url")

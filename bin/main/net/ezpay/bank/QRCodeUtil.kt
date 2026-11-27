@@ -1,6 +1,7 @@
 package net.ezpay.bank
 
 import net.ezpay.config.MainConfig
+import net.ezpay.providers.bank.BankOrderDetails
 import net.ezpay.utils.HttpUtils
 import net.ezpay.utils.SchedulerUtils
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
@@ -50,11 +51,21 @@ object QRCodeUtil {
 
     private val legacy = LegacyComponentSerializer.legacySection()
 
-    fun buildUrl(config: MainConfig, amount: Long, content: String): String =
-        "https://img.vietqr.io/image/${config.bankCode}-${config.accountNumber}-qr_only.png" +
+    fun buildUrl(
+        config: MainConfig,
+        amount: Long,
+        content: String,
+        order: BankOrderDetails? = null
+    ): String {
+        val bankCode = order?.bankCode ?: config.bankCode
+        val accountNumber = order?.accountNumber ?: config.accountNumber
+        val accountName = order?.accountName ?: config.accountName
+        val addInfo = order?.content ?: content
+        return "https://img.vietqr.io/image/$bankCode-$accountNumber-qr_only.png" +
             "?amount=$amount" +
-            "&addInfo=${HttpUtils.enc(content)}" +
-            "&accountName=${HttpUtils.enc(config.accountName)}"
+            "&addInfo=${HttpUtils.enc(addInfo)}" +
+            "&accountName=${HttpUtils.enc(accountName)}"
+    }
 
     /**
      * Tải ảnh QR (async) rồi hiển thị theo qr-mode trong config:
@@ -67,29 +78,46 @@ object QRCodeUtil {
         content: String,
         fullMessage: String? = null,
         holoMessage: String? = null,
-        boardText: String? = null
+        boardText: String? = null,
+        order: BankOrderDetails? = null
     ) {
-        // Bedrock/PE (qua Geyser): TextDisplay/bảng nổi không render chuẩn,
-        // nhưng Geyser render map item tốt → PE luôn nhận map, bỏ bảng nổi
         val bedrock = net.ezpay.utils.BedrockSupport.isBedrock(playerUuid)
         val giveMap = config.qrGiveMap || (bedrock && config.qrHologram)
         val showBoard = config.qrHologram && !bedrock
         if (!giveMap && !showBoard) return
 
-        val url = buildUrl(config, amount, content)
+        val url = buildUrl(config, amount, content, order)
         SchedulerUtils.runAsync {
             val bytes = HttpUtils.downloadBytes(url) ?: return@runAsync
-            val image: BufferedImage = try {
-                ImageIO.read(ByteArrayInputStream(bytes)) ?: return@runAsync
-            } catch (e: Exception) {
-                return@runAsync
+            var matrix: Array<BooleanArray>? = null
+            var image: BufferedImage? = null
+
+            // 1. Kiểm tra nếu VietQR trả về định dạng SVG (chuẩn mới của VietQR CDN)
+            if (bytes.size > 8 && bytes[0] == '<'.code.toByte()) {
+                val svgText = String(bytes, Charsets.UTF_8)
+                matrix = parseSvgMatrix(svgText)
+                if (matrix != null) {
+                    image = renderMatrixToImage(matrix, 256)
+                }
             }
+
+            // 2. Fallback nếu là file ảnh Raster (PNG/JPG chuẩn)
+            if (image == null) {
+                image = try {
+                    ImageIO.read(ByteArrayInputStream(bytes))
+                } catch (e: Exception) {
+                    null
+                }
+            }
+            if (image == null) return@runAsync
+            if (matrix == null) {
+                matrix = extractQrMatrix(image)
+            }
+
             val scaled = toMapImage(image)
-            // Trích ma trận module từ ảnh gốc (đang ở async thread — nặng CPU thì làm ở đây)
-            val qrPixelText = if (showBoard && config.qrBoardStyle == "text") {
-                extractQrMatrix(image)?.let { buildQrPixelText(it) }
+            val qrPixelText = if (showBoard && config.qrBoardStyle == "text" && matrix != null) {
+                buildQrPixelText(matrix)
             } else null
-            // Folia: thao tác item/entity phải chạy trên region thread sở hữu player
             SchedulerUtils.runAtPlayer(playerUuid) { player ->
                 removeQrMapsNow(player, null)
                 removeHolograms(player.uniqueId, null)
@@ -111,6 +139,64 @@ object QRCodeUtil {
      * đo cạnh finder pattern (7 module) để suy ra kích thước module,
      * rồi lấy mẫu tâm từng module. Trả null nếu ảnh không giống QR.
      */
+
+    fun parseSvgMatrix(svg: String): Array<BooleanArray>? {
+        val idx = svg.indexOf("<path")
+        if (idx == -1) return null
+        val dIdx = svg.indexOf("d=\"", idx)
+        if (dIdx == -1) return null
+        val end = svg.indexOf("\"", dIdx + 3)
+        if (end == -1) return null
+        val path = svg.substring(dIdx + 3, end)
+
+        val m = java.util.regex.Pattern.compile("M(\\d+)\\s+(\\d+)h(\\d+)").matcher(path)
+        var maxY = -1
+        val runs = java.util.ArrayList<IntArray>()
+        while (m.find()) {
+            val x = m.group(1).toInt()
+            val y = m.group(2).toInt()
+            val w = m.group(3).toInt()
+            runs.add(intArrayOf(x, y, w))
+            if (y > maxY) maxY = y
+        }
+        if (maxY < 10) return null
+        val size = maxY + 1
+        val matrix = Array(size) { BooleanArray(size) }
+        for (r in runs) {
+            val x = r[0]; val y = r[1]; val w = r[2]
+            for (dx in 0 until w) {
+                if (x + dx < size && y < size) {
+                    matrix[y][x + dx] = true
+                }
+            }
+        }
+        return matrix
+    }
+
+    fun renderMatrixToImage(matrix: Array<BooleanArray>, targetSize: Int = 256): BufferedImage {
+        val n = matrix.size
+        val quiet = 2
+        val total = n + quiet * 2
+        val scale = Math.max(1, targetSize / total)
+        val imgSize = total * scale
+
+        val img = BufferedImage(imgSize, imgSize, BufferedImage.TYPE_INT_RGB)
+        val g = img.createGraphics()
+        g.color = java.awt.Color.WHITE
+        g.fillRect(0, 0, imgSize, imgSize)
+        g.color = java.awt.Color.BLACK
+
+        for (y in 0 until n) {
+            for (x in 0 until n) {
+                if (matrix[y][x]) {
+                    g.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale)
+                }
+            }
+        }
+        g.dispose()
+        return img
+    }
+
     fun extractQrMatrix(img: BufferedImage): Array<BooleanArray>? {
         fun dark(x: Int, y: Int): Boolean {
             val rgb = img.getRGB(x, y)

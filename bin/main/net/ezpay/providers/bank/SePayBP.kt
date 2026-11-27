@@ -5,7 +5,9 @@ import net.ezpay.utils.FormatUtils
 import net.ezpay.utils.HttpUtils
 import org.json.JSONArray
 import org.json.JSONObject
-import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.logging.Logger
 
 /**
@@ -16,15 +18,15 @@ class SePayBP(private val cfg: ProviderConfig, private val logger: Logger) : Ban
 
     override val name: String get() = "sepay"
 
-    private val baseUrl get() = cfg.string("api-url", "https://my.sepay.vn/userapi/transactions/list")
-    private val apiToken get() = cfg.string("api-token")
-    private val accountNumber get() = cfg.string("account-number")
+    private val baseUrl get() = cfg.string("api-url", "https://my.sepay.vn/userapi/transactions/list").trim()
+    private val apiToken get() = cfg.string("api-token").trim()
+    private val accountNumber get() = cfg.string("account-number").trim()
 
     private var warnedNotConfigured = false
 
     override fun fetchIncoming(): List<IncomingPayment> {
         // Chưa điền token thì đừng gọi API mỗi 20s cho spam console — báo 1 lần rồi thôi
-        val token = apiToken.trim()
+        val token = apiToken
         if (token.isBlank() || token.startsWith("YOUR_")) {
             if (!warnedNotConfigured) {
                 warnedNotConfigured = true
@@ -32,30 +34,43 @@ class SePayBP(private val cfg: ProviderConfig, private val logger: Logger) : Ban
             }
             return emptyList()
         }
+        val since = LocalDateTime.now(VN_ZONE).minusHours(24).format(SEPAY_DATE_FMT)
         val url = buildString {
             append(baseUrl)
-            append("?limit=20")
-            append("&transaction_date_min=").append(HttpUtils.enc(LocalDate.now().toString() + " 00:00:00"))
+            append("?limit=50")
+            append("&transaction_date_min=").append(HttpUtils.enc(since))
             if (accountNumber.isNotBlank()) append("&account_number=").append(HttpUtils.enc(accountNumber))
         }
-        val response = HttpUtils.get(url, mapOf("Authorization" to "Bearer $apiToken")) ?: return emptyList()
+        val response = HttpUtils.get(url, mapOf("Authorization" to "Bearer $token")) ?: return emptyList()
         return parse(response, logger)
     }
 
     companion object {
+        private val VN_ZONE: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
+        private val SEPAY_DATE_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+
         fun parse(response: String, logger: Logger? = null): List<IncomingPayment> = try {
             val json = JSONObject(response)
-            val arr: JSONArray = json.optJSONArray("transactions") ?: JSONArray()
-            buildList {
+            val arr: JSONArray? = json.optJSONArray("transactions")
+            if (arr == null) {
+                val err = json.optString("error", json.optString("message", "")).takeIf {
+                    !json.isNull("error") || !json.isNull("message")
+                }
+                if (!err.isNullOrBlank()) logger?.warning("SePay API trả lỗi: $err")
+                emptyList()
+            } else buildList {
                 for (i in 0 until arr.length()) {
-                    val tx = arr.getJSONObject(i)
-                    val amountIn = FormatUtils.parseAmount(tx.optString("amount_in", "0"))
+                    val tx = arr.optJSONObject(i) ?: continue
+                    val rawAmount = if (tx.isNull("amount_in")) "0" else (tx.opt("amount_in")?.toString() ?: "0")
+                    val amountIn = FormatUtils.parseApiAmount(rawAmount)
                     if (amountIn <= 0) continue
-                    val id = tx.opt("id")?.toString() ?: continue
+                    val idObj = if (tx.isNull("id")) null else tx.opt("id")
+                    val id = idObj?.toString()?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+                    val content = if (tx.isNull("transaction_content")) "" else tx.optString("transaction_content", "")
                     add(
                         IncomingPayment(
                             txId = "sepay-$id",
-                            content = tx.optString("transaction_content", ""),
+                            content = content,
                             amount = amountIn
                         )
                     )

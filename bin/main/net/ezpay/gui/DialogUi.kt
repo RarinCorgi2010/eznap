@@ -12,7 +12,6 @@ import io.papermc.paper.registry.data.dialog.type.DialogType
 import net.ezpay.bank.BankManager
 import net.ezpay.card.CardManager
 import net.ezpay.card.CardType
-import net.ezpay.card.PointCalculator
 import net.ezpay.config.Language
 import net.ezpay.config.MainConfig
 import net.ezpay.gift.PointTransferService
@@ -31,6 +30,7 @@ class DialogUi(
     private val bankManager: BankManager,
     private val pointTransfer: PointTransferService
 ) {
+    private val actions = DonationUiActions(config, language, cardManager, bankManager)
     private val legacy = LegacyComponentSerializer.legacySection()
     private fun c(key: String, vararg p: Pair<String, Any?>) = legacy.deserialize(language.raw(key, *p))
     private fun spacer() = Component.text(" ")
@@ -82,26 +82,39 @@ class DialogUi(
 
     fun openDonate(player: Player) {
         val buttons = buildList {
-            if (config.cardEnabled) add(btn(c("dialog.donate-card"), click { _, p -> openCardType(p) }))
-            if (config.bankEnabled) add(btn(c("dialog.donate-bank"), click { _, p -> openBankAmount(p) }))
-            add(btn(c("dialog.donate-gift"), click { _, p -> openGiftHub(p) }))
+            if (config.canUseCard(player)) add(btn(c("dialog.donate-card"), click { _, p -> openCardType(p) }))
+            if (config.canUseBank(player)) add(btn(c("dialog.donate-bank"), click { _, p -> openBankAmount(p) }))
+            if (config.canUseGift(player)) add(btn(c("dialog.donate-gift"), click { _, p -> openGiftHub(p) }))
+        }
+        if (buttons.isEmpty()) {
+            language.send(player, "general.features-disabled")
+            return
         }
         player.showDialog(menu(c("dialog.donate-title"), buttons, body = c("dialog.donate-hint")))
     }
 
     fun openGiftHub(player: Player) {
+        if (!config.canUseGift(player)) { language.send(player, "gift.disabled"); return }
         val buttons = buildList {
-            add(btn(c("dialog.gift-point"), click { _, p -> openPointTransfer(p) }))
-            if (config.cardEnabled) add(btn(c("dialog.gift-card"), click { _, p -> openGiftTarget(p, true) }))
-            if (config.bankEnabled) add(btn(c("dialog.gift-bank"), click { _, p -> openGiftTarget(p, false) }))
+            if (config.canUseGiftPoint(player)) add(btn(c("dialog.gift-point"), click { _, p -> openPointTransfer(p) }))
+            if (config.canUseGiftCard(player)) add(btn(c("dialog.gift-card"), click { _, p -> openGiftTarget(p, true) }))
+            if (config.canUseGiftBank(player)) add(btn(c("dialog.gift-bank"), click { _, p -> openGiftTarget(p, false) }))
+        }
+        if (buttons.isEmpty()) {
+            language.send(player, "gift.disabled")
+            return
         }
         player.showDialog(menu(c("dialog.gift-menu-title"), buttons, body = c("dialog.gift-menu-hint"), back = ::openDonate))
     }
 
     fun openGiftDonate(player: Player, uuid: UUID, name: String) {
         val buttons = buildList {
-            if (config.cardEnabled) add(btn(c("dialog.donate-card"), click { _, p -> openCardType(p, uuid, name) }))
-            if (config.bankEnabled) add(btn(c("dialog.donate-bank"), click { _, p -> openBankAmount(p, uuid, name) }))
+            if (config.canUseGiftCard(player)) add(btn(c("dialog.donate-card"), click { _, p -> openCardType(p, uuid, name) }))
+            if (config.canUseGiftBank(player)) add(btn(c("dialog.donate-bank"), click { _, p -> openBankAmount(p, uuid, name) }))
+        }
+        if (buttons.isEmpty()) {
+            language.send(player, "gift.disabled")
+            return
         }
         player.showDialog(menu(c("dialog.gift-title", "player" to name), buttons,
             body = c("dialog.gift-recipient-hint", "player" to name), back = ::openGiftHub))
@@ -109,7 +122,7 @@ class DialogUi(
 
     fun openCardType(player: Player, giftUuid: UUID? = null, giftName: String? = null) {
         val gift = giftUuid != null && giftName != null
-        val buttons = CardType.entries.filter { it in config.enabledCardTypes }.map { type ->
+        val buttons = actions.cardTypes().map { type ->
             btn(legacy.deserialize(UiFont.apply("§e${type.display}")),
                 click { _, p -> openCardPrice(p, type, giftUuid, giftName) })
         }
@@ -121,9 +134,7 @@ class DialogUi(
 
     fun openCardPrice(player: Player, type: CardType, giftUuid: UUID? = null, giftName: String? = null) {
         val gift = giftUuid != null && giftName != null
-        val extra = config.currentExtraRate()
-        val buttons = config.donateAmounts.keys.sorted().map { price ->
-            val point = PointCalculator.applyPromo(PointCalculator.basePointFor(price, config.donateAmounts), extra)
+        val buttons = actions.cardPrices().map { (price, point) ->
             btn(labelVnd(price.toLong(), point), click { _, p -> openCardInput(p, type, price, giftUuid, giftName) })
         }
         val title = if (gift) c("dialog.gift-price-title", "player" to giftName!!)
@@ -142,18 +153,15 @@ class DialogUi(
         ) { response, p ->
             val seri = response.getText("seri")?.trim().orEmpty()
             val pin = response.getText("pin")?.trim().orEmpty()
-            if (gift) cardManager.submitGift(p, giftUuid!!, giftName!!, type, price, seri, pin)
-            else cardManager.submit(p.uniqueId, p.name, type, price, seri, pin)
+            actions.submitCard(p, actions.recipient(giftUuid, giftName), type, price, seri, pin)
         })
     }
 
     fun openBankAmount(player: Player, giftUuid: UUID? = null, giftName: String? = null) {
         val gift = giftUuid != null && giftName != null
-        val extra = config.currentExtraRate()
-        val buttons = config.amountsGui.map { amount ->
-            val point = PointCalculator.bankPoint(amount, config.bankRate, extra)
+        val buttons = actions.bankAmounts().map { (amount, point) ->
             btn(labelVnd(amount, point), click { _, p ->
-                if (gift) bankManager.createGift(p, giftUuid!!, giftName!!, amount) else bankManager.create(p, amount)
+                actions.createBank(p, actions.recipient(giftUuid, giftName), amount)
             })
         } + btn(c("dialog.custom-amount"), click { _, p -> openBankCustom(p, giftUuid, giftName) })
         val title = if (gift) c("dialog.gift-bank-title", "player" to giftName!!) else c("dialog.bank-title")
@@ -168,10 +176,9 @@ class DialogUi(
         player.showDialog(confirmInput(title, c("dialog.bank-custom-hint"),
             listOf(textIn("dialog.amount-label", "amount", 9))
         ) { response, p ->
-            val amount = response.getText("amount")?.replace(".", "")?.replace(",", "")?.toLongOrNull()
+            val amount = actions.parseAmount(response.getText("amount"))
             if (amount == null) language.send(p, if (gift) "bank.gift-usage" else "bank.usage")
-            else if (gift) bankManager.createGift(p, giftUuid!!, giftName!!, amount)
-            else bankManager.create(p, amount)
+            else actions.createBank(p, actions.recipient(giftUuid, giftName), amount)
         })
     }
 
@@ -191,12 +198,9 @@ class DialogUi(
             null, listOf(textIn("dialog.player-label", "player", 16))
         ) { response, p ->
             val input = response.getText("player")?.trim().orEmpty()
-            val target = net.ezpay.database.PlayerDataDAO.onlineByName(input)
-            when {
-                target == null || target.uniqueId == p.uniqueId ->
-                    language.send(p, if (target?.uniqueId == p.uniqueId) "bank.gift-self" else "general.player-not-found", "player" to input)
-                card -> openCardType(p, target.uniqueId, target.name)
-                else -> openBankAmount(p, target.uniqueId, target.name)
+            actions.resolveGift(p, input)?.let { target ->
+                if (card) openCardType(p, target.uuid, target.name)
+                else openBankAmount(p, target.uuid, target.name)
             }
         })
     }

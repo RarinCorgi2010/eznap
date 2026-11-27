@@ -22,6 +22,7 @@ object DialogSupport {
         runCatching { Class.forName("io.papermc.paper.dialog.Dialog") }.isSuccess
     }
 
+    /** Protocol 1.21.6+ (Dialog API). 1.21.11 và các bản sau vẫn >= ngưỡng này. */
     private const val DIALOG_PROTOCOL = 771
 
     private val viaAvailable: Boolean by lazy {
@@ -35,5 +36,26 @@ object DialogSupport {
         return runCatching {
             com.viaversion.viaversion.api.Via.getAPI().getPlayerVersion(player.uniqueId) >= DIALOG_PROTOCOL
         }.getOrDefault(true)
+    }
+}
+
+/**
+ * Tên nhân vật Minecraft.
+ * Vanilla: [A-Za-z0-9_]{1,16}.
+ * Leaf (và fork tương tự): cho phép Unicode (tiếng Việt/Trung/…) tối đa 16 ký tự protocol.
+ * Resolve thật sự vẫn qua PlayerDataDAO (chỉ người đã vào server).
+ */
+object MinecraftNames {
+    private val VANILLA = Regex("^[A-Za-z0-9_]{1,16}$")
+
+    fun isValid(name: String): Boolean {
+        val n = name.trim()
+        if (n.isEmpty() || n.length > 16) return false
+        if (n.any { it.isISOControl() || it.isWhitespace() }) return false
+        if (VANILLA.matches(n)) return true
+        // Leaf / custom username: mọi ký tự printable không khoảng trắng, ≤ 16
+        return n.codePoints().allMatch { cp ->
+            !Character.isISOControl(cp) && !Character.isWhitespace(cp)
+        }
     }
 }

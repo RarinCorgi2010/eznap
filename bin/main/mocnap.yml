@@ -1,18 +1,18 @@
-# mocnap.yml — moc nap DOT (su kien), admin reset duoc bang /ezpay milestone reset <player>
-# Tinh tong ca the + bank. Vuot nhieu moc cung luc -> trao tat ca.
+# mocnap.yml — mốc nạp ĐỢT (sự kiện), admin reset được bằng /ezpay milestone reset <player>
+# Tính tổng cả thẻ + bank. Vượt nhiều mốc cùng lúc -> trao tất cả.
 
 enabled: true
-name: 'Su kien thang'
+name: 'Sự kiện tháng'
 milestones:
   50000:
     commands:
       - 'give %PLAYER% golden_apple 8'
-    message: '&aBan dat moc nap 50k su kien!'
+    message: '&aBạn đạt mốc nạp 50k sự kiện!'
   200000:
     commands:
       - 'crate give %PLAYER% event 3'
-    message: '&aBan dat moc nap 200k su kien!'
+    message: '&aBạn đạt mốc nạp 200k sự kiện!'
   500000:
     commands:
       - 'crate give %PLAYER% event 10'
-    message: '&aBan dat moc nap 500k su kien!'
+    message: '&aBạn đạt mốc nạp 500k sự kiện!'

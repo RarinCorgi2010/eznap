@@ -17,12 +17,12 @@ class Web2MBP(private val cfg: ProviderConfig, private val logger: Logger) : Ban
 
     private val apiUrl: String
         get() {
-            val explicit = cfg.string("api-url")
+            val explicit = cfg.string("api-url").trim()
             if (explicit.isNotBlank()) return explicit
-            val bank = cfg.string("bank", "mb").lowercase()
-            val password = cfg.string("password")
-            val account = cfg.string("account-number")
-            val token = cfg.string("token")
+            val bank = HttpUtils.enc(cfg.string("bank", "mb").trim().lowercase())
+            val password = HttpUtils.enc(cfg.string("password").trim())
+            val account = HttpUtils.enc(cfg.string("account-number").trim())
+            val token = HttpUtils.enc(cfg.string("token").trim())
             return "https://api.web2m.com/historyapi$bank/$password/$account/$token"
         }
 
@@ -30,7 +30,7 @@ class Web2MBP(private val cfg: ProviderConfig, private val logger: Logger) : Ban
 
     override fun fetchIncoming(): List<IncomingPayment> {
         val token = cfg.string("token").trim()
-        if (cfg.string("api-url").isBlank() && (token.isBlank() || token.startsWith("YOUR_"))) {
+        if (cfg.string("api-url").trim().isBlank() && (token.isBlank() || token.startsWith("YOUR_"))) {
             if (!warnedNotConfigured) {
                 warnedNotConfigured = true
                 logger.severe("Web2M chưa được cấu hình token (providers/web2m.yml) — bank sẽ KHÔNG tự cộng point!")
@@ -44,21 +44,33 @@ class Web2MBP(private val cfg: ProviderConfig, private val logger: Logger) : Ban
     companion object {
         fun parse(response: String, logger: Logger? = null): List<IncomingPayment> = try {
             val json = JSONObject(response)
-            val arr = if (json.optBoolean("status", false)) json.optJSONArray("transactions") else null
+            val statusOk = json.optBoolean("status", false) ||
+                json.optBoolean("success", false) ||
+                json.optInt("status", 0) == 1 ||
+                json.optString("status", "").equals("success", true)
+            val arr = if (statusOk) json.optJSONArray("transactions") else null
             if (arr == null) emptyList() else buildList {
                 for (i in 0 until arr.length()) {
-                    val tx = arr.getJSONObject(i)
-                    // Chỉ nhận tiền VÀO ("IN"); một số phiên bản dùng type=+ hoặc creditAmount
-                    val type = tx.optString("type", "IN").uppercase()
-                    if (type != "IN" && type != "+") continue
-                    val amount = FormatUtils.parseAmount(tx.optString("amount", "0"))
+                    val tx = arr.optJSONObject(i) ?: continue
+                    // Chỉ nhận tiền VÀO ("IN" / "+" / "CREDIT"); nếu null/thiếu mặc định "IN"
+                    val type = if (tx.isNull("type")) "IN" else tx.optString("type", "IN").trim().uppercase()
+                    if (type.isNotEmpty() && type != "IN" && type != "+" && type != "CREDIT") continue
+                    val rawAmount = if (!tx.isNull("amount")) tx.opt("amount")?.toString()
+                    else if (!tx.isNull("creditAmount")) tx.opt("creditAmount")?.toString()
+                    else "0"
+                    var amount = FormatUtils.parseApiAmount(rawAmount ?: "0")
+                    if (amount <= 0 && !tx.isNull("creditAmount")) {
+                        amount = FormatUtils.parseApiAmount(tx.opt("creditAmount")?.toString() ?: "0")
+                    }
                     if (amount <= 0) continue
-                    val txId = tx.optString("transactionID", "").ifBlank { tx.opt("id")?.toString() ?: "" }
+                    val txId = (if (tx.isNull("transactionID")) "" else tx.optString("transactionID", "")).trim()
+                        .ifBlank { (if (tx.isNull("id")) null else tx.opt("id")?.toString())?.trim() ?: "" }
                     if (txId.isBlank()) continue
+                    val desc = if (tx.isNull("description")) "" else tx.optString("description", "")
                     add(
                         IncomingPayment(
                             txId = "web2m-$txId",
-                            content = tx.optString("description", ""),
+                            content = desc,
                             amount = amount
                         )
                     )

@@ -83,7 +83,7 @@ bank:
   #   hologram - QR noi truoc mat player (chi minh player thay, khong chiem o do)
   #   both     - ca hai
   #   none     - tat QR (chi hien text + nut copy)
-  qr-mode: both
+  qr-mode: map
   # Cach ve QR tren bang noi:
   #   text - ve bang pixel ky tu (luon hien thi, khuyen dung)
   #   map  - dung map display (mot so phien ban server khong render)

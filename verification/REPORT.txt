@@ -1,0 +1,105 @@
+EZPAY PAYMENT REGRESSION AUDIT — 2026-11-27 (Asia/Saigon)
+
+Scope: verify the five reported fixes against the current working tree, without
+changing production source. Existing user modifications were preserved.
+Skill used: D:/skiil+lib/skills/java-bytecode-security-patcher/SKILL.md
+Applied bytecode inspection and isolated runtime verification; no binary patching.
+
+ARTIFACT
+build/libs/EzPay-1.3.0.jar
+SHA256: 4A96997F05A7D17A863AB9EFECEF2A7525314ECF903D26306EE3148C9CACBAAB
+Build: gradlew.bat build --no-daemon --console=plain, BUILD SUCCESSFUL.
+GRADLE_USER_HOME was set to C:/Users/LENOVO/.gradle.
+Important: Gradle reported test NO-SOURCE; build success did not run regressions.
+
+EXECUTED REGRESSION TESTS
+29 PASS, 3 FAIL. See results.txt and PaymentRegression.java.
+Runs actual compiled EzPay methods against loopback HTTP and real in-memory H2.
+Unsafe allocation only bypasses Bukkit constructors; it does not modify production
+method implementations. The economy result fixture is explicitly a fixture.
+No bank transfers, real payment credentials, or Discord messages were used.
+
+CONFIRMED FAILURES
+1. PayOS order details are lost after provider recreation + watch(content).
+   PayOSBP.kt:93,112: watch restores only orderCode/content, not bank account,
+   provider description or checkout URL. orderDetails returns null. QR redelivery
+   falls back to configured account and original content after restart/reload.
+   BankManager.kt:102 also regenerates a Discord idempotent replay QR without
+   passing provider order details (source finding, not Discord end-to-end tested).
+
+2. PayOS create response {"code":"00","data":null} is accepted.
+   PayOSBP.kt:78-90 returns null and registers the order instead of throwing.
+   BankManager proceeds to insert PENDING when createTransaction returns null.
+   Reproduced provider acceptance via local HTTP; full manager insertion for this
+   response was not executed. Explicit provider code 99 correctly throws.
+
+3. Numeric webhook amount 50000.000 is parsed as 50000000, not 50000.
+   FormatUtils.kt:69-74 recognizes only one or two decimal places and removes
+   the dot otherwise. This can cause AMOUNT_MISMATCH. 50000.00 passes.
+   Use a separate strict numeric parser for API amounts instead of ambiguous
+   display-format parsing. Include scientific notation and fractional-value tests.
+
+PASSED COVERAGE
+- success()/false/null result interpretation using fixtures.
+- SePay outgoing and null id ignored; malformed JSON rejected.
+- PayOS HMAC with null field accepted; modified amount rejected.
+- Actual WebhookServer HTTP: outgoing 200, missing credentials 401,
+  signed PayOS ignored notification without Authorization 200, bad signature 401.
+- Stop/start WebhookServer on the same port succeeds. reloadAll source calls
+  stop and creates a new server; the actual /ezpay reload command was not driven.
+- SePay and Web2M incoming/outgoing/null/decimal parser cases.
+- PayOS response account, description and checkout URL used; QR URL verified.
+- Repeated PAID polling retains the order until explicit unwatch.
+- All six H2 migrations execute; accept-late filtering works; expired orders
+  can be claimed; duplicate claim rejected; claimed transaction id recognized;
+  failed claim release permits retry; committed SUCCESS retains txId and is
+  excluded from pending queries.
+
+EXCELLENTECONOMY ENVIRONMENT BLOCKER
+The available ExcellentEconomy-2.8.0.jar has class major version 69 (Java 25).
+Installed runtime is Java 21 (maximum class major 65). Loading OperationResult
+throws UnsupportedClassVersionError. Therefore real EE deposit/withdraw runtime
+integration is NOT verified. javap confirms success()/bool(), no isSuccessful().
+Evidence: excellenteconomy-bytecode.txt and results.txt.
+Use Java 25 or a vendor-supported Java 21 build before real integration testing.
+
+ADDITIONAL SOURCE FINDINGS — NOT DYNAMICALLY REPRODUCED
+- BankManager.kt:441-444 ignores the Boolean from takePoints during compensation.
+  A false rollback still releases CREDITING to PENDING and logs successful
+  recovery; a retry can credit again. Preserve an unresolved state when rollback
+  fails and require reconciliation.
+- EconomyHook.kt:155 waits five seconds, then reports failure even though the
+  underlying async deposit may still complete later. Releasing the claim in
+  this ambiguous state risks double credit on retry.
+- PointTransferService.kt:21-26 invokes balance/takePoints/addPoints directly;
+  main-thread avoidance is not enforced there. Bank/card settlement does branch
+  on requiresMainThread. This is outside the bank-only passing cases.
+- SePay uses Asia/Ho_Chi_Minh and minusHours(24), confirmed in source; a controlled
+  midnight clock rollover test and real SePay pagination were not executed.
+
+MINELAB DEEP AUDIT
+Ran D:/MineLab-RS/target/release/minelab.exe test --plugin plugins/EzPay-1.3.0.jar
+  --suite dupe-audit --format compact-json
+Working directory: verification/minelab (isolated copied runtime/dependencies).
+EzPay enabled, H2 migrations completed, 24 ticks executed.
+Result: VULNERABILITY_FOUND / ASI05_UNEXPECTED_CODE_EXECUTION / score 88.
+This result is an ENVIRONMENT COMPATIBILITY FAILURE, not confirmed plugin dupe:
+MineLab's bridge/src/org/bukkit/event/inventory/InventoryClickEvent.java extends
+Event directly. Real Bukkit InventoryClickEvent inherits InventoryInteractEvent.
+QrMapListener therefore throws ClassCastException only in the incompatible
+bridge. Item delta was 0. Do not report this as a clean pass or a real exploit.
+Evidence: minelab-results.txt; verification/minelab/target/audit_traces/.
+MineLab CLI currently implements only dupe-audit; it does not run a payment
+settlement suite. Payment-specific verification was performed by the harness.
+
+LIMITS / NEXT VALIDATION
+Real economy credit, server main-thread timing, full settlement concurrency,
+rollback fault injection, real provider callbacks, Discord buttons and in-game
+commands remain unverified. Fix the three reproduced failures, address the
+compensation/timeout findings, align Java/EE versions and repair the MineLab
+event hierarchy before claiming all five groups are fully resolved.
+
+REPRODUCE
+powershell -NoProfile -ExecutionPolicy Bypass -File verification/run-payment-regression.ps1
+Requires the local MineLab library paths present on this machine and JAVA_HOME.
+Exit 1 is expected while the three regression failures remain.

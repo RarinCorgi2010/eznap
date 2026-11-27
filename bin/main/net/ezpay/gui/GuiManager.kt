@@ -9,6 +9,7 @@ import org.bukkit.event.inventory.InventoryClickEvent
 import org.bukkit.event.inventory.InventoryCloseEvent
 import org.bukkit.event.inventory.InventoryDragEvent
 import org.bukkit.inventory.Inventory
+import net.ezpay.utils.InventoryCompat
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -40,12 +41,13 @@ class GuiManager : Listener {
     fun onClick(event: InventoryClickEvent) {
         val player = event.whoClicked as? Player ?: return
         val session = sessions[player.uniqueId] ?: return
-        if (event.view.topInventory !== session.inventory) return
+        val topInventory = InventoryCompat.getTopInventory(event)
+        if (topInventory != session.inventory) return
 
         // Chặn mọi thao tác lấy/di chuyển item trong lúc GUI mở
         event.isCancelled = true
 
-        if (event.clickedInventory !== session.inventory) return
+        if (event.clickedInventory != session.inventory) return
         val action = session.actions[event.slot] ?: return
         if (action.isBlank()) return
         session.handler(player, action)
@@ -55,14 +57,15 @@ class GuiManager : Listener {
     fun onDrag(event: InventoryDragEvent) {
         val player = event.whoClicked as? Player ?: return
         val session = sessions[player.uniqueId] ?: return
-        if (event.view.topInventory === session.inventory) event.isCancelled = true
+        val topInventory = InventoryCompat.getTopInventory(event)
+        if (topInventory == session.inventory) event.isCancelled = true
     }
 
     @EventHandler
     fun onClose(event: InventoryCloseEvent) {
         val player = event.player as? Player ?: return
         val session = sessions[player.uniqueId] ?: return
-        if (event.inventory === session.inventory) sessions.remove(player.uniqueId)
+        if (event.inventory == session.inventory) sessions.remove(player.uniqueId)
     }
 
     fun closeAll() {

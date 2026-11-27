@@ -66,23 +66,29 @@ class ChatInput(private val language: Language) : Listener {
 }
 
 class AnvilInput(private val plugin: JavaPlugin, private val language: Language) {
-    fun prompt(player: Player, titleKey: String, onCancel: () -> Unit = {}, onInput: (String) -> Unit) {
-        var completed = false
-        AnvilGUI.Builder()
-            .plugin(plugin)
-            .title(language.raw(titleKey))
-            .itemLeft(ItemStack(Material.PAPER).also { st ->
-                st.itemMeta = st.itemMeta?.also { it.setDisplayName(" ") }
-            })
-            .onClick { slot, stateSnapshot ->
-                if (slot != AnvilGUI.Slot.OUTPUT) return@onClick emptyList()
-                val text = stateSnapshot.text.trim()
-                if (text.isEmpty()) return@onClick listOf(AnvilGUI.ResponseAction.replaceInputText(""))
-                completed = true
-                listOf(AnvilGUI.ResponseAction.close(), AnvilGUI.ResponseAction.run { onInput(text) })
-            }
-            .onClose { if (!completed) onCancel() }
-            .open(player)
+    fun prompt(player: Player, titleKey: String, onCancel: () -> Unit = {}, onInput: (String) -> Unit): Boolean {
+        return try {
+            var completed = false
+            AnvilGUI.Builder()
+                .plugin(plugin)
+                .title(language.raw(titleKey))
+                .itemLeft(ItemStack(Material.PAPER).also { st ->
+                    st.itemMeta = st.itemMeta?.also { it.setDisplayName(" ") }
+                })
+                .onClick { slot, stateSnapshot ->
+                    if (slot != AnvilGUI.Slot.OUTPUT) return@onClick emptyList()
+                    val text = stateSnapshot.text.trim()
+                    if (text.isEmpty()) return@onClick listOf(AnvilGUI.ResponseAction.replaceInputText(""))
+                    completed = true
+                    listOf(AnvilGUI.ResponseAction.close(), AnvilGUI.ResponseAction.run { onInput(text) })
+                }
+                .onClose { if (!completed) onCancel() }
+                .open(player)
+            true
+        } catch (t: Throwable) {
+            plugin.logger.warning("AnvilGUI không tương thích với phiên bản này (${t.message}), tự động chuyển sang chat input.")
+            false
+        }
     }
 }
 
@@ -100,8 +106,13 @@ class CardInputFlow(
         askSeri(player, type, price, beneficiaryUuid, beneficiaryName)
 
     private fun ask(player: Player, key: String, onInput: (String) -> Unit) {
-        if (config.useAnvilGui) anvilInput.prompt(player, key, onInput = onInput)
-        else chatInput.prompt(player, key, onInput = onInput)
+        val anvilSuccess = if (config.useAnvilGui) {
+            anvilInput.prompt(player, key, onInput = onInput)
+        } else false
+
+        if (!anvilSuccess) {
+            chatInput.prompt(player, key, onInput = onInput)
+        }
     }
 
     private fun askSeri(

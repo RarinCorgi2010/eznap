@@ -57,6 +57,10 @@ bank:
   cancelled: '&aĐã hủy giao dịch đang chờ. Map QR (nếu có) đã được thu hồi.'
   no-pending: '&cBạn không có giao dịch nào đang chờ.'
   checking: '&eĐang kiểm tra giao dịch...'
+  check-pending: '&eChưa thấy tiền về cho nội dung &f{content}&e. Nếu vừa chuyển, hãy đợi vài giây rồi &f/bank check &elại.'
+  amount-mismatch: '&cGiao dịch sai số tiền: yêu cầu &e{expected}&c, nhận được &e{received}&c. Vui lòng liên hệ admin.'
+  payos-link: '&b&l➤ ʙấᴍ ᴠàᴏ đâʏ để ᴍở ᴛʀᴀɴɢ ᴛʜᴀɴʜ ᴛᴏáɴ ᴘᴀʏᴏꜱ'
+  payos-link-hover: '&aMở link thanh toán PayOS trên trình duyệt'
   check-cooldown: '&cVui lòng đợi &e{seconds} giây &crồi kiểm tra lại.'
   usage: '&cDùng: &f/bank <số tiền> &8| &f/bank check &8| &f/bank cancel'
   error: '&cCó lỗi xảy ra, vui lòng thử lại sau.'
@@ -205,8 +209,11 @@ history:
 
 status:
   pending: '&eĐang xử lý'
+  crediting: '&eĐang cộng điểm'
   success: '&aThành công'
   wrong_price: '&6Sai mệnh giá'
+  amount_mismatch: '&cSai số tiền'
+  cancelled: '&7Đã hủy'
   failed: '&cThất bại'
   expired: '&cHết hạn'
 

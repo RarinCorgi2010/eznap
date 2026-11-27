@@ -74,6 +74,20 @@ object FormatUtils {
         return s.toLongOrNull() ?: 0L
     }
 
+    /**
+     * Parse số tiền chuẩn từ JSON/API (hỗ trợ số nguyên, thập phân bất kỳ như 50000.000,
+     * ký hiệu khoa học 5E4, và dấu phẩy ngăn cách nghìn như 50,000).
+     */
+    fun parseApiAmount(raw: String): Long {
+        val s = raw.trim().replace(",", "")
+        if (s.isEmpty()) return 0L
+        return try {
+            java.math.BigDecimal(s).toLong().coerceAtLeast(0L)
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
     /** Che bí mật, chỉ hiện 4 ký tự cuối — dùng khi log/hiển thị seri, pin. */
     fun maskSecret(s: String): String =
         if (s.length <= 4) "****" else "*".repeat(s.length - 4) + s.takeLast(4)

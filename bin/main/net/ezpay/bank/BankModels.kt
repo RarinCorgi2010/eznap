@@ -21,7 +21,12 @@ data class BankTransaction(
     val externalRequestId: String? = null,
     val discordMessageId: String? = null,
     val receivedAmount: Long? = null,
-    val payerUuid: UUID? = null
+    val payerUuid: UUID? = null,
+    val payBankCode: String? = null,
+    val payAccountNumber: String? = null,
+    val payAccountName: String? = null,
+    val payContent: String? = null,
+    val payCheckoutUrl: String? = null
 ) {
     fun isExpired(now: Long = System.currentTimeMillis()): Boolean = expiredAtMillis in 1 until now
 }

@@ -13,30 +13,41 @@ internal inline fun <T> DatabaseManager.query(
     sql: String,
     crossinline bind: PreparedStatement.() -> Unit = {},
     crossinline map: ResultSet.() -> T
-): T? = withConn { conn ->
-    conn.prepareStatement(sql).use { ps ->
-        ps.bind()
-        ps.executeQuery().use { rs -> if (rs.next()) rs.map() else null }
-    }
+): T? = withConn { it.query(sql, bind, map) }
+
+internal inline fun <T> Connection.query(
+    sql: String,
+    crossinline bind: PreparedStatement.() -> Unit = {},
+    crossinline map: ResultSet.() -> T
+): T? = prepareStatement(sql).use { ps ->
+    ps.bind()
+    ps.executeQuery().use { rs -> if (rs.next()) rs.map() else null }
 }
 
 internal inline fun <T> DatabaseManager.queryList(
     sql: String,
     crossinline bind: PreparedStatement.() -> Unit = {},
     crossinline map: ResultSet.() -> T
-): List<T> = withConn { conn ->
-    conn.prepareStatement(sql).use { ps ->
-        ps.bind()
-        ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.map()) } }
-    }
+): List<T> = withConn { it.queryList(sql, bind, map) }
+
+internal inline fun <T> Connection.queryList(
+    sql: String,
+    crossinline bind: PreparedStatement.() -> Unit = {},
+    crossinline map: ResultSet.() -> T
+): List<T> = prepareStatement(sql).use { ps ->
+    ps.bind()
+    ps.executeQuery().use { rs -> buildList { while (rs.next()) add(rs.map()) } }
 }
 
 internal inline fun DatabaseManager.exec(
     sql: String,
     crossinline bind: PreparedStatement.() -> Unit = {}
-): Int = withConn { conn ->
-    conn.prepareStatement(sql).use { ps -> ps.bind(); ps.executeUpdate() }
-}
+): Int = withConn { it.exec(sql, bind) }
+
+internal inline fun Connection.exec(
+    sql: String,
+    crossinline bind: PreparedStatement.() -> Unit = {}
+): Int = prepareStatement(sql).use { ps -> ps.bind(); ps.executeUpdate() }
 
 internal inline fun DatabaseManager.insertId(
     sql: String,

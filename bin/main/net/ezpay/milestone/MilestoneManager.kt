@@ -2,6 +2,8 @@ package net.ezpay.milestone
 
 import net.ezpay.config.Milestones
 import net.ezpay.database.DatabaseManager
+import net.ezpay.database.exec
+import net.ezpay.database.query
 import net.ezpay.utils.FormatUtils
 import net.ezpay.utils.SchedulerUtils
 import org.bukkit.Bukkit
@@ -39,29 +41,21 @@ class MilestoneManager(
         }
     }
 
-    fun resetSeasonal(uuid: UUID): Int = db.getConnection().use { conn ->
-        conn.prepareStatement("DELETE FROM ezpay_milestones WHERE uuid = ? AND milestone LIKE ?").use { ps ->
-            ps.setString(1, uuid.toString())
-            ps.setString(2, "${seasonal.keyPrefix}%")
-            ps.executeUpdate()
-        }
+    fun resetSeasonal(uuid: UUID): Int = db.exec(
+        "DELETE FROM ezpay_milestones WHERE uuid = ? AND milestone LIKE ?"
+    ) {
+        setString(1, uuid.toString())
+        setString(2, "${seasonal.keyPrefix}%")
     }
 
-    private fun hasClaimed(uuid: UUID, milestone: String): Boolean = db.getConnection().use { conn ->
-        conn.prepareStatement("SELECT 1 FROM ezpay_milestones WHERE uuid = ? AND milestone = ?").use { ps ->
-            ps.setString(1, uuid.toString())
-            ps.setString(2, milestone)
-            ps.executeQuery().use { it.next() }
-        }
-    }
+    private fun hasClaimed(uuid: UUID, milestone: String): Boolean = db.query(
+        "SELECT 1 FROM ezpay_milestones WHERE uuid = ? AND milestone = ?",
+        { setString(1, uuid.toString()); setString(2, milestone) }
+    ) { true } == true
 
-    private fun markClaimed(uuid: UUID, milestone: String): Boolean = db.getConnection().use { conn ->
-        try {
-            conn.prepareStatement("INSERT INTO ezpay_milestones (uuid, milestone) VALUES (?, ?)").use { ps ->
-                ps.setString(1, uuid.toString())
-                ps.setString(2, milestone)
-                ps.executeUpdate() > 0
-            }
-        } catch (_: SQLException) { false }
-    }
+    private fun markClaimed(uuid: UUID, milestone: String): Boolean = try {
+        db.exec("INSERT INTO ezpay_milestones (uuid, milestone) VALUES (?, ?)") {
+            setString(1, uuid.toString()); setString(2, milestone)
+        } > 0
+    } catch (_: SQLException) { false }
 }

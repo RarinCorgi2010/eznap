@@ -58,7 +58,8 @@ class DatabaseManager(private val plugin: JavaPlugin, private val config: MainCo
             "0003_payer_uuid.sql",
             "0004_security_indexes.sql",
             "0005_unique_transaction_keys.sql",
-            "0006_unicode_player_names.sql"
+            "0006_unicode_player_names.sql",
+            "0007_bank_order_details.sql"
         )
         getConnection().use { conn ->
             conn.createStatement().use { st ->

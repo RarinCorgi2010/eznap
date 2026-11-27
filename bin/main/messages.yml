@@ -10,9 +10,10 @@ general:
   player-only: '&cLệnh này chỉ dùng được trong game.'
   no-permission: '&cBạn không có quyền sử dụng lệnh này.'
   player-not-found: '&cKhông tìm thấy người chơi &f{player}&c.'
+  features-disabled: '&cCác chức năng nạp đang tạm đóng. Liên hệ admin nếu cần hỗ trợ.'
 
 card:
-  disabled: '&cHệ thống nạp thẻ đang tạm đóng.'
+  disabled: '&cHệ thống nạp thẻ đang tạm đóng. &7(Chỉ OP/admin được dùng)'
   type-disabled: '&cLoại thẻ này đang bảo trì hoặc không được hỗ trợ.'
   invalid-price: '&cMệnh giá không hợp lệ.'
   invalid-format: '&cSeri/PIN chỉ gồm chữ và số, tối đa 20 ký tự.'
@@ -31,7 +32,7 @@ card:
   maintenance-lore: '&cđᴀɴɢ ʙảᴏ ᴛʀì'
 
 bank:
-  disabled: '&cHệ thống chuyển khoản đang tạm đóng.'
+  disabled: '&cHệ thống chuyển khoản đang tạm đóng. &7(Chỉ OP/admin được dùng)'
   invalid-amount: '&cSố tiền phải từ &e{min} &cđến &e{max} &7(làm tròn nghìn)&c.'
   already-pending: '&cBạn đang có giao dịch chờ. Dùng &f/bank cancel &cđể hủy hoặc &f/bank check &cđể kiểm tra.'
   gift-usage: '&cDùng: &f/napgift <người nhận> [số tiền] &7(bỏ số tiền để mở menu)'
@@ -56,6 +57,10 @@ bank:
   cancelled: '&aĐã hủy giao dịch đang chờ. Map QR (nếu có) đã được thu hồi.'
   no-pending: '&cBạn không có giao dịch nào đang chờ.'
   checking: '&eĐang kiểm tra giao dịch...'
+  check-pending: '&eChưa thấy tiền về cho nội dung &f{content}&e. Nếu vừa chuyển, hãy đợi vài giây rồi &f/bank check &elại.'
+  amount-mismatch: '&cGiao dịch sai số tiền: yêu cầu &e{expected}&c, nhận được &e{received}&c. Vui lòng liên hệ admin.'
+  payos-link: '&b&l➤ ʙấᴍ ᴠàᴏ đâʏ để ᴍở ᴛʀᴀɴɢ ᴛʜᴀɴʜ ᴛᴏáɴ ᴘᴀʏᴏꜱ'
+  payos-link-hover: '&aMở link thanh toán PayOS trên trình duyệt'
   check-cooldown: '&cVui lòng đợi &e{seconds} giây &crồi kiểm tra lại.'
   usage: '&cDùng: &f/bank <số tiền> &8| &f/bank check &8| &f/bank cancel'
   error: '&cCó lỗi xảy ra, vui lòng thử lại sau.'
@@ -80,6 +85,8 @@ bank:
   qr-locked: '&cMap QR gắn với giao dịch của bạn — không thể vứt, cất hay đưa cho người khác.'
 
 gift:
+  disabled: '&cHệ thống gift đang tạm đóng. &7(Chỉ OP/admin được dùng)'
+  point-disabled: '&cChức năng tặng point đang tắt.'
   point-self: '&cBạn không thể chuyển point cho chính mình.'
   point-invalid: '&cSố point phải là số nguyên lớn hơn 0.'
   point-insufficient: '&cBạn không đủ point. Số dư hiện tại: &e{balance}&c.'
@@ -202,8 +209,11 @@ history:
 
 status:
   pending: '&eĐang xử lý'
+  crediting: '&eĐang cộng điểm'
   success: '&aThành công'
   wrong_price: '&6Sai mệnh giá'
+  amount_mismatch: '&cSai số tiền'
+  cancelled: '&7Đã hủy'
   failed: '&cThất bại'
   expired: '&cHết hạn'
 
@@ -213,6 +223,7 @@ admin:
     - '&e/ezpay reload &8— &7Tải lại config/messages/menu'
     - '&e/ezpay give <player> <point> [lý do] &8— &7Cộng điểm thủ công'
     - '&e/ezpay adddonate <player> <tiền> &8— &7Cộng số donate cũ vào top tổng'
+    - '&e/ezpay setdonate <player> <tiền> &8— &7Gán tuyệt đối tổng tiền đã nạp'
     - '&e/ezpay log card|bank <player> [trang] &8— &7Xem lịch sử giao dịch'
     - '&e/ezpay nap <player> <tiền> &8— &7Giả lập nạp thành công (test)'
     - '&e/ezpay check <request_id> &8— &7Đối soát thẻ với API'
@@ -228,6 +239,8 @@ admin:
   usage-adddonate: '&cDùng: &f/ezpay adddonate <player> <số tiền>'
   adddonate-success: '&aĐã cộng &e{amount} &adonate lịch sử cho &f{player}&a và cập nhật top tổng.'
   adddonate-failed: '&cKhông thể cộng donate lịch sử: &f{error}'
+  usage-setdonate: '&cDùng: &f/ezpay setdonate <player> <số tiền> &7(0 = reset)'
+  setdonate-success: '&aĐã set tổng nạp của &f{player}&a: &7{old} &a→ &e{amount}&a (top tổng).'
   usage-log: '&cDùng: &f/ezpay log <card|bank> <player> [trang]'
   log-header: '&6Lịch sử của &e{player} &6(trang {page}):'
   log-empty: '&7Không có dữ liệu.'

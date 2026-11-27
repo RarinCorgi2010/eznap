@@ -8,6 +8,15 @@ data class IncomingPayment(
     val amount: Long
 )
 
+/** Thông tin tài khoản/link thanh toán riêng do cổng trả về (như PayOS). */
+data class BankOrderDetails(
+    val bankCode: String? = null,
+    val accountNumber: String? = null,
+    val accountName: String? = null,
+    val content: String? = null,
+    val checkoutUrl: String? = null
+)
+
 /**
  * Cổng kiểm tra chuyển khoản. Mọi method BLOCKING — chỉ gọi từ async thread.
  */
@@ -21,5 +30,11 @@ interface BankProvider {
     fun fetchIncoming(): List<IncomingPayment>
 
     /** Hook khi tạo giao dịch (PayOS cần tạo payment link; provider polling thì không cần). */
-    fun createTransaction(content: String, amount: Long) {}
+    fun createTransaction(content: String, amount: Long): BankOrderDetails? = null
+
+    fun orderDetails(content: String): BankOrderDetails? = null
+
+    fun watch(content: String) {}
+
+    fun unwatch(content: String) {}
 }

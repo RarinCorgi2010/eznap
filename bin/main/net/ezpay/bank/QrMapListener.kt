@@ -2,6 +2,7 @@ package net.ezpay.bank
 
 import io.papermc.paper.event.player.PlayerItemFrameChangeEvent
 import net.ezpay.config.Language
+import net.ezpay.utils.InventoryCompat
 import org.bukkit.entity.Player
 import org.bukkit.event.EventHandler
 import org.bukkit.event.EventPriority
@@ -32,7 +33,7 @@ class QrMapListener(private val language: Language) : Listener {
     fun onClick(event: InventoryClickEvent) {
         val player = event.whoClicked as? Player ?: return
         // Đang mở inventory ngoài (rương, hopper, ...) — CRAFTING = chỉ mở túi đồ của mình
-        if (event.view.topInventory.type == InventoryType.CRAFTING) return
+        if (InventoryCompat.getTopInventory(event)?.type == InventoryType.CRAFTING) return
         val involved = QRCodeUtil.isQrMap(event.currentItem) ||
             QRCodeUtil.isQrMap(event.cursor) ||
             (event.hotbarButton >= 0 && QRCodeUtil.isQrMap(player.inventory.getItem(event.hotbarButton)))
@@ -44,7 +45,7 @@ class QrMapListener(private val language: Language) : Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onDrag(event: InventoryDragEvent) {
-        if (event.view.topInventory.type == InventoryType.CRAFTING) return
+        if (InventoryCompat.getTopInventory(event)?.type == InventoryType.CRAFTING) return
         if (QRCodeUtil.isQrMap(event.oldCursor)) event.isCancelled = true
     }
 

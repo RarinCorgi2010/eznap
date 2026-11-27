@@ -318,9 +318,15 @@ class EmbeddedDiscordBot(
             }
             "bank_check" -> {
                 if (parts.size != 4 || parts[3] != event.user.id) return forbidden(event)
-                val tx = bankLogDAO.findById(parts[2].toLong())
-                if (tx == null || tx.payerDiscordId != event.user.id) return forbidden(event)
-                event.reply("Trạng thái giao dịch #${tx.id}: **${tx.status}**").setEphemeral(true).queue()
+                val txId = parts[2].toLongOrNull() ?: return forbidden(event)
+                val existing = bankLogDAO.findById(txId)
+                if (existing == null || existing.payerDiscordId != event.user.id) return forbidden(event)
+                event.deferReply(true).queue()
+                SchedulerUtils.runAsync {
+                    bankManager.poll(waitIfRunning = true)
+                    val updated = bankLogDAO.findById(txId) ?: existing
+                    event.hook.editOriginal("Trạng thái giao dịch #${updated.id}: **${updated.status}**").queue()
+                }
             }
         }
     }
@@ -356,8 +362,12 @@ class EmbeddedDiscordBot(
         }
         sessions.remove(sessionId)
         val tx = result.transaction
+        val desc = buildString {
+            append("Quét QR bên dưới để thanh toán.\nBot sẽ tự động đối soát giao dịch.")
+            result.checkoutUrl?.let { append("\n🔗 [Mở trang thanh toán]($it)") }
+        }
         val embed = EmbedBuilder().setColor(if (session.gift) GIFT else INFO).setTitle("💳 Thanh toán")
-            .setDescription("Quét QR bên dưới để thanh toán.\nBot sẽ tự động đối soát giao dịch.")
+            .setDescription(desc)
             .addField("Người thanh toán", "<@${session.ownerId}>", true)
             .addField("Tài khoản nhận", session.beneficiary.name, true)
             .addField("Số tiền", FormatUtils.formatVnd(tx.amount), true)

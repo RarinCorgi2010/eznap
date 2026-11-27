@@ -423,6 +423,15 @@ class EzPay : JavaPlugin(), Listener {
         ProviderConfig.ensureDefaults(this)
         listOf(menuLoaiThe, menuMenhGia, menuBank, menuDonate, menuGift).forEach { it.load() }
         providerConfigs.values.forEach { it.load() }
+        if (::bankManager.isInitialized) {
+            bankManager.updateProvider(createBankProvider(mainConfig.bankProvider))
+        }
+        webhookServer?.stop()
+        webhookServer = null
+        if (mainConfig.bankEnabled && mainConfig.bankMode == "webhook") {
+            val providerCfg = providerConfig(mainConfig.bankProvider)
+            webhookServer = WebhookServer(this, mainConfig, providerCfg, bankManager).also { it.start() }
+        }
         logger.info("Đã reload cấu hình.")
     }
 

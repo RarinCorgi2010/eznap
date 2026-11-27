@@ -145,10 +145,15 @@ class DonateGUI(
         val inv = Bukkit.createInventory(null, def.rows * 9, titleOverride ?: def.title)
         val actions = mutableMapOf<Int, String>()
         for (item in def.items) {
-            if (item.action == "open_card" && !config.cardEnabled) continue
-            if (item.action == "open_bank" && !config.bankEnabled) continue
+            if (item.action == "open_card" && !config.canUseCard(player)) continue
+            if (item.action == "open_bank" && !config.canUseBank(player)) continue
+            if (item.action == "open_gift" && !config.canUseGift(player)) continue
             inv.setItem(item.slot, item.buildItem(item.name, item.lore.map { FormatUtils.parseColor(it) }))
             actions[item.slot] = item.action
+        }
+        if (actions.values.none { it in setOf("open_card", "open_bank", "open_gift") }) {
+            player.sendMessage(FormatUtils.parseColor("&cCác chức năng nạp đang tạm đóng."))
+            return
         }
         def.applyFiller(inv)
         guiManager.open(player, inv, actions) { p, action ->
@@ -164,6 +169,7 @@ class DonateGUI(
 }
 
 class GiftGUI(
+    private val config: MainConfig,
     private val guiManager: GuiManager,
     private val menu: MenuConfig,
     private val openPoint: (Player) -> Unit,
@@ -176,6 +182,11 @@ class GiftGUI(
         val inv = Bukkit.createInventory(null, def.rows * 9, def.title)
         val actions = mutableMapOf<Int, String>()
         for (item in def.items) {
+            when (item.action) {
+                "open_point_gift" -> if (!config.canUseGiftPoint(player)) continue
+                "open_card_gift" -> if (!config.canUseGiftCard(player)) continue
+                "open_bank_gift" -> if (!config.canUseGiftBank(player)) continue
+            }
             inv.setItem(item.slot, item.buildItem(item.name, item.lore))
             actions[item.slot] = item.action
         }
